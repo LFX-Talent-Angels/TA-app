@@ -12,6 +12,8 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { useProfiles } from '@/components/profile-gate'
+import { ThreadList } from '@/components/thread-list'
 import { useHealth } from '@/hooks/use-health'
 import { suiteLabel } from '@/lib/suites'
 
@@ -105,7 +107,7 @@ function Answer({ turn, onPick, onSend, busy, last }: { turn: Turn; onPick: (c: 
   )
 }
 
-export function Chat() {
+function ChatView({ onTurn }: { onTurn: () => void }) {
   const [params, setParams] = useSearchParams()
   const session = params.get('session')
   const [turns, setTurns] = useState<Turn[]>([])
@@ -169,6 +171,7 @@ export function Chat() {
       const response = await api.chat({ text: question, session_id: sid })
       if (response.session_id !== sid) setParams({ session: response.session_id }, { replace: true })
       patch(id, { status: 'done', response })
+      onTurn()
       if (response.request) setDialog(response.request)
     } catch (e) {
       patch(id, { status: 'error', error: e instanceof Error ? e.message : 'Something went wrong.' })
@@ -232,6 +235,7 @@ export function Chat() {
       setEraseError(null)
       setConfirmErase(false)
       reset()
+      onTurn()
     } catch (e) {
       setEraseError(e instanceof Error ? e.message : 'Could not erase the conversation.')
     }
@@ -357,6 +361,25 @@ export function Chat() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  )
+}
+
+export function Chat() {
+  const { mode } = useProfiles()
+  const [params, setParams] = useSearchParams()
+  const [openKey, setOpenKey] = useState(0)
+  const [refresh, setRefresh] = useState(0)
+  if (mode !== 'local') return <ChatView onTurn={() => undefined} />
+  // Opening another conversation restarts the view, which loads that conversation's turns.
+  const open = (id: string | null) => {
+    setParams(id ? { session: id } : {}, { replace: true })
+    setOpenKey((k) => k + 1)
+  }
+  return (
+    <div className="grid gap-6 lg:grid-cols-[14rem_1fr]">
+      <ThreadList current={params.get('session')} refresh={refresh} onOpen={open} />
+      <ChatView key={openKey} onTurn={() => setRefresh((r) => r + 1)} />
     </div>
   )
 }

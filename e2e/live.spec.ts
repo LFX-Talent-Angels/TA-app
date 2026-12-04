@@ -264,3 +264,65 @@ test('Chat: a reloaded conversation redraws its inline graph, and Stop cancels a
   await expect(page.getByRole('button', { name: 'Ask' })).toBeVisible()
   expect(bad).toEqual([])
 })
+
+test('Profiles: two people, separate memory and conversations', async ({ page }) => {
+  test.skip(!process.env.TA_LIVE_PROFILES, 'needs the API in TA_AUTH_MODE=local')
+  test.setTimeout(240_000)
+  const bad = watch(page)
+  const tag = String(Date.now()).slice(-6)
+  const ana = `Ana${tag}`
+  const bo = `Bo${tag}`
+  // Start without a remembered profile, once (an init script runs on every page load).
+  await page.addInitScript(() => {
+    try {
+      if (!sessionStorage.getItem('cleared')) {
+        localStorage.removeItem('ta.profile.v1')
+        sessionStorage.setItem('cleared', '1')
+      }
+    } catch { /* ignore */ }
+  })
+
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: /Who.s using Talent Angels/ })).toBeVisible({ timeout: 30_000 })
+  if (shots) await page.screenshot({ path: `${shots}/profiles.png` })
+  const add = async (name: string) => {
+    await page.getByRole('button', { name: 'Add profile' }).click()
+    await page.getByLabel('Name for the new profile').fill(name)
+    await page.getByRole('button', { name: 'Add', exact: true }).click()
+    await expect(page.getByRole('button', { name: new RegExp(`Profile menu, signed in as ${name}`) })).toBeVisible({ timeout: 30_000 })
+  }
+
+  // Ana says what she does, and picks the match.
+  await add(ana)
+  await page.goto('/chat')
+  const ask = page.getByRole('combobox', { name: /Ask a question/ })
+  const log = page.getByRole('log', { name: 'Conversation' })
+  await ask.fill("I'm a data analyst")
+  await ask.press('Enter')
+  await expect(log.getByText(/Pick|pick|which/i).first()).toBeVisible({ timeout: 120_000 })
+  await ask.fill('1')
+  await ask.press('Enter')
+  await expect(log.getByText('1', { exact: true }).first()).toBeVisible()
+  await page.waitForTimeout(3000)
+  await page.getByRole('button', { name: new RegExp(`Profile menu, signed in as ${ana}`) }).click()
+  await page.getByRole('menuitem', { name: 'Your memory' }).click()
+  await expect(page.getByRole('heading', { name: 'What you have told it' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Facts' })).toContainText(/data analyst/i, { timeout: 30_000 })
+  await expect(page.getByRole('region', { name: 'Conversations' }).getByRole('link').first()).toContainText("I'm a data analyst")
+  if (shots) await page.screenshot({ path: `${shots}/memory.png`, fullPage: true })
+  await page.goto('/chat')
+  await expect(page.getByRole('navigation', { name: 'Your conversations' }).getByRole('button', { name: /^I'm a data analyst/ })).toBeVisible({ timeout: 30_000 })
+  if (shots) await page.screenshot({ path: `${shots}/chat-sidebar.png` })
+
+  // Bo sees none of it.
+  await page.getByRole('button', { name: new RegExp(`Profile menu, signed in as ${ana}`) }).click()
+  await page.getByRole('menuitem', { name: 'Switch profile' }).click()
+  await add(bo)
+  await page.goto('/memory')
+  await expect(page.getByRole('region', { name: 'Facts' })).toContainText('Nothing yet', { timeout: 30_000 })
+  await expect(page.getByRole('region', { name: 'Facts' })).not.toContainText('Current job')
+  await expect(page.getByRole('region', { name: 'Conversations' })).toContainText('None yet')
+  await page.goto('/chat')
+  await expect(page.getByRole('navigation', { name: 'Your conversations' })).toContainText('Your conversations will show up here', { timeout: 30_000 })
+  expect(bad.filter((b) => !b.includes('404 (Not Found)') && !b.startsWith('404'))).toEqual([])
+})

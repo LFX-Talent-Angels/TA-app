@@ -170,6 +170,29 @@ export interface LlmSettingsIn {
   reasoning?: boolean | null
 }
 
+// --- profiles (TA-agents api/profiles.py; TA_AUTH_MODE=local) -----------------------------
+export interface Profile {
+  id: string
+  display_name: string
+  created_at: string
+}
+export interface Fact {
+  key: string
+  kind: 'goal' | 'current' | 'rejected' | 'other'
+  text: string
+}
+export interface Me {
+  profile: Profile
+  facts: Fact[]
+  sessions: number
+  remembered_turns: number
+}
+export interface SessionInfo {
+  id: string
+  title: string
+  updated_at: string
+}
+
 // --- engine inputs (engine/inputs.py) -------------------------------------------------
 export interface LocateRequest {
   text: string

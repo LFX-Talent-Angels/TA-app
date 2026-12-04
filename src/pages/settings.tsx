@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Switch } from '@/components/ui/switch'
 import { ModelSettings } from '@/components/model-settings'
+import { useProfiles } from '@/components/profile-gate'
 import { useHealth } from '@/hooks/use-health'
 
 function ToggleRow({ id, label, hint, checked, onChange }: { id: string; label: string; hint: string; checked: boolean; onChange: (v: boolean) => void }) {
@@ -22,6 +23,7 @@ function ToggleRow({ id, label, hint, checked, onChange }: { id: string; label: 
 export function Settings() {
   const { health, error, loading, refresh } = useHealth()
   const { mock, fallback, usingFallback } = useSettings()
+  const { mode } = useProfiles()
 
   return (
     <div className="space-y-6">
@@ -88,13 +90,18 @@ export function Settings() {
       <Card>
         <CardHeader>
           <CardTitle className="font-heading text-lg">Model</CardTitle>
-          <CardDescription>The model that phrases chat answers. Facts always come from the taxonomies.</CardDescription>
+          <CardDescription>
+            {mode === 'local' ? 'Your model: it is used for your conversations only, and other profiles keep theirs. ' : 'The model that phrases chat answers. '}
+            Facts always come from the taxonomies.
+          </CardDescription>
         </CardHeader>
         <CardContent><ModelSettings /></CardContent>
       </Card>
 
       <p className="text-sm text-muted-foreground">
-        The model applies to the whole server, not to one user. Keys you enter here are written to the server&rsquo;s settings file and are never shown again.
+        {mode === 'local'
+          ? 'Your model and key are saved in your own folder on the server and are never shown again.'
+          : 'The model applies to the whole server, not to one user. Keys you enter here are written to the server\u2019s settings file and are never shown again.'}
       </p>
     </div>
   )

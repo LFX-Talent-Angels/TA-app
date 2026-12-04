@@ -1,6 +1,8 @@
 import { lazy, Suspense } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router'
 import { AppShell } from '@/components/app-shell'
+import { ProfileGate } from '@/components/profile-gate'
+import { MemoryPage } from '@/pages/memory'
 import { features } from '@/features'
 import { Home } from '@/pages/home'
 import { NodePage } from '@/pages/node'
@@ -23,16 +25,19 @@ const screens: Record<string, React.ReactNode> = {
 export default function App() {
   return (
     <BrowserRouter>
+      <ProfileGate>
       <Routes>
         <Route element={<AppShell />}>
           <Route index element={<Home />} />
           {features.map((f) => (
             <Route key={f.path} path={f.path} element={<Suspense fallback={<p role="status" className="text-muted-foreground">Loading{'\u2026'}</p>}>{screens[f.path] ?? <Placeholder feature={f} />}</Suspense>} />
           ))}
+          <Route path="/memory" element={<MemoryPage />} />
           <Route path="/node/:id" element={<NodePage />} />
           <Route path="*" element={<p className="text-muted-foreground">No screen lives at this address. Use the menu to pick one.</p>} />
         </Route>
       </Routes>
+      </ProfileGate>
     </BrowserRouter>
   )
 }

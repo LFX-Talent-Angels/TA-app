@@ -1,19 +1,14 @@
 import { mockResponse } from './mock'
+import { ApiError } from './errors'
+import { getProfile } from './profile'
 import { API_URL, getSettings, updateSettings } from './settings'
 import type {
-  ChatRequest, ChatResponse, CommandInfo, DiscoverRequest, DiscoverResponse, HealthResponse, LlmSettings, LlmSettingsIn, JobState, Manifest, MapRequest, MapResponse,
+  ChatRequest, ChatResponse, CommandInfo, Me, Profile, SessionInfo, DiscoverRequest, DiscoverResponse, HealthResponse, LlmSettings, LlmSettingsIn, JobState, Manifest, MapRequest, MapResponse,
   PathfindRequest, PathfindResponse, QueryRequest, QueryResponse, RoadmapRequest, RoadmapResponse, RunRequest,
   SessionCreated, SessionErased, SessionHistory, SuccessorsRequest, SuccessorsResponse, TagRequest,
 } from './types'
 
-export class ApiError extends Error {
-  readonly status: number
-  constructor(status: number, message: string) {
-    super(message)
-    this.name = 'ApiError'
-    this.status = status
-  }
-}
+export { ApiError } from './errors'
 
 async function call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const { mock, fallback } = getSettings()
@@ -23,7 +18,10 @@ async function call<T>(method: string, path: string, body?: unknown, signal?: Ab
     res = await fetch(API_URL + path, {
       method,
       signal,
-      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      headers: {
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(getProfile() ? { 'X-TA-User': getProfile() as string } : {}),
+      },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch (err) {
@@ -79,6 +77,14 @@ export const api = {
   startJob: (b: RunRequest<TagRequest> | RunRequest) => post<JobState>('/v1/jobs', b),
   jobStatus: (id: string, signal?: AbortSignal) => call<JobState>('GET', `/v1/jobs/${enc(id)}`, undefined, signal),
   cancelJob: (id: string) => post<JobState>(`/v1/jobs/${enc(id)}/cancel`, undefined),
+
+  // profiles: 404 means the server is not in local mode (one shared memory)
+  profiles: () => call<Profile[]>('GET', '/v1/profiles'),
+  createProfile: (display_name: string) => post<Profile>('/v1/profiles', { display_name }),
+  deleteProfile: (id: string, confirm: string) => call<{ id: string }>('DELETE', `/v1/profiles/${enc(id)}`, { confirm }),
+  me: () => call<Me>('GET', '/v1/me'),
+  forgetFact: (key: string) => call<{ forgotten: boolean }>('DELETE', `/v1/me/facts/${enc(key)}`),
+  sessions: () => call<SessionInfo[]>('GET', '/v1/sessions'),
 
   // sessions
   createSession: () => post<SessionCreated>('/v1/sessions', undefined),
