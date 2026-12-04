@@ -1,7 +1,8 @@
-import { createContext, use, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, use, useMemo, type ReactNode } from 'react'
 import { api } from '@/api/client'
 import { useSettings } from '@/api/settings'
 import type { HealthResponse } from '@/api/types'
+import { useAsync } from '@/hooks/use-async'
 
 interface HealthState {
   health: HealthResponse | null
@@ -15,28 +16,8 @@ const HealthContext = createContext<HealthState | null>(null)
 /** Fetches /v1/health once, and again when the data source changes or on refresh. */
 export function HealthProvider({ children }: { children: ReactNode }) {
   const { mock, fallback } = useSettings()
-  const [health, setHealth] = useState<HealthResponse | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [tick, setTick] = useState(0)
-
-  useEffect(() => {
-    const ctl = new AbortController()
-    setLoading(true)
-    api
-      .health(ctl.signal)
-      .then((h) => { setHealth(h); setError(null) })
-      .catch((e: unknown) => {
-        if (ctl.signal.aborted) return
-        setHealth(null)
-        setError(e instanceof Error ? e.message : 'Health check failed')
-      })
-      .finally(() => { if (!ctl.signal.aborted) setLoading(false) })
-    return () => ctl.abort()
-  }, [mock, fallback, tick])
-
-  const refresh = useCallback(() => setTick((t) => t + 1), [])
-  const value = useMemo(() => ({ health, error, loading, refresh }), [health, error, loading, refresh])
+  const { data, error, loading, retry } = useAsync((s) => api.health(s), `${mock}|${fallback}`)
+  const value = useMemo(() => ({ health: data ?? null, error: error ?? null, loading, refresh: retry }), [data, error, loading, retry])
   return <HealthContext value={value}>{children}</HealthContext>
 }
 

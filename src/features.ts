@@ -17,9 +17,9 @@ export const home: Feature = {
 }
 
 export const features: Feature[] = [
-  { path: '/chat', title: 'Chat', icon: MessageSquare, built: false, api: 'POST /v1/query, /v1/sessions',
+  { path: '/chat', title: 'Chat', icon: MessageSquare, built: true, api: 'POST /v1/query, /v1/sessions',
     blurb: 'Ask anything about jobs and skills. Answers cite the taxonomy nodes they come from, and any model-written text is labelled. Continue a conversation or erase it.' },
-  { path: '/search', title: 'Search', icon: Search, built: false, api: 'POST /v1/capabilities/locate, /connect',
+  { path: '/search', title: 'Search', icon: Search, built: true, api: 'POST /v1/capabilities/locate, /connect',
     blurb: 'Find a job or skill in each taxonomy, with a confidence for every match. Open a node card for its source, published facts such as wage and outlook, and direct links.' },
   { path: '/map', title: 'Map', icon: Waypoints, built: false, api: 'POST /v1/capabilities/map',
     blurb: 'Explore what surrounds a skill or job as a graph. Click a node to expand its neighbourhood.' },

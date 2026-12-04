@@ -1,7 +1,7 @@
 import { mockResponse } from './mock'
 import { API_URL, getSettings, updateSettings } from './settings'
 import type {
-  DiscoverRequest, DiscoverResponse, HealthResponse, JobState, LocateRequest, Manifest, MapRequest, MapResponse,
+  DiscoverRequest, DiscoverResponse, HealthResponse, JobState, Manifest, MapRequest, MapResponse,
   PathfindRequest, PathfindResponse, QueryRequest, QueryResponse, RoadmapRequest, RoadmapResponse, RunRequest,
   SessionCreated, SessionErased, SessionHistory, SuccessorsRequest, SuccessorsResponse, TagRequest,
 } from './types'
@@ -52,7 +52,7 @@ export const api = {
 
   // chat turns (may call the model to phrase the answer)
   query: (b: QueryRequest, signal?: AbortSignal) => post<QueryResponse>('/v1/query', b, signal),
-  locate: (b: LocateRequest | QueryRequest, signal?: AbortSignal) => post<QueryResponse>('/v1/capabilities/locate', b, signal),
+  locate: (b: QueryRequest, signal?: AbortSignal) => post<QueryResponse>('/v1/capabilities/locate', b, signal),
   connect: (b: QueryRequest, signal?: AbortSignal) => post<QueryResponse>('/v1/capabilities/connect', b, signal),
 
   // deterministic capabilities (no model)
