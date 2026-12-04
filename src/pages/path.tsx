@@ -59,7 +59,8 @@ function Routes({ p, suite }: { p: PathfindSuite; suite: string }) {
   const routes = p.routes ?? []
   if (routes.length === 0) return <p className="text-sm text-muted-foreground">No bridging routes found in {suiteLabel(suite)}.</p>
   const shown = all ? routes : routes.slice(0, 5)
-  const map = p.start && p.target ? `/map?route_from=${encodeURIComponent(p.start.id)}&route_to=${encodeURIComponent(p.target.id)}&suites=${suite}` : null
+  // The map's route mode reads names, not node ids (a live API limit), so the link carries the labels.
+  const map = p.start && p.target ? `/map?route_from=${encodeURIComponent(p.start.label)}&route_to=${encodeURIComponent(p.target.label)}&suites=${suite}` : null
   return (
     <div className="space-y-3">
       <ul className="space-y-2">
@@ -151,13 +152,13 @@ function Order({ rm, rmLoading, rmError, p, suite }: { rm: RoadmapResponse | und
   )
 }
 
-function SuitePath({ suite, p, rm, rmLoading, rmError, setSide }: { suite: string; p: PathfindSuite; rm: RoadmapResponse | undefined; rmLoading: boolean; rmError?: string; setSide: (side: 'from' | 'to', id: string) => void }) {
+function SuitePath({ suite, p, rm, rmLoading, rmError, setSide }: { suite: string; p: PathfindSuite; rm: RoadmapResponse | undefined; rmLoading: boolean; rmError?: string; setSide: (side: 'from' | 'to', name: string, suite: string) => void }) {
   if (p.status === 'ambiguous' && p.candidates?.length) {
     const side = p.side === 'to' || p.side === 'target' ? 'to' : 'from'
     return (
       <div className="space-y-2">
         <p className="text-sm text-muted-foreground">{suiteLabel(suite)} found several matches for the {side === 'to' ? 'destination' : 'starting job'}.</p>
-        <DisambiguationPicker title={suiteLabel(suite)} candidates={p.candidates.map((c) => ({ id: c.id, label: c.label, kind: 'Occupation', suite }))} onPick={(c) => setSide(side, c.id)} />
+        <DisambiguationPicker title={suiteLabel(suite)} candidates={p.candidates.map((c) => ({ id: c.id, label: c.label, kind: 'Occupation', suite }))} onPick={(c) => setSide(side, c.label, suite)} />
       </div>
     )
   }
@@ -212,7 +213,7 @@ export function PathPage() {
     setParams(next)
   }
   const suites = path.data ? Object.keys(path.data.suites) : []
-  const active = tab && suites.includes(tab) ? tab : (suites.find((s) => path.data?.suites[s].status === 'ok') ?? suites[0])
+  const active = tab && suites.includes(tab) ? tab : (suites.find((s) => path.data?.suites[s].status === 'ambiguous') ?? suites.find((s) => path.data?.suites[s].status === 'ok') ?? suites[0])
 
   return (
     <div className="space-y-6">
@@ -243,7 +244,7 @@ export function PathPage() {
               rm={roadmap.data ?? undefined}
               rmLoading={roadmap.loading}
               rmError={roadmap.error}
-              setSide={(side, id) => go({ ...q, [side]: id })}
+              setSide={(side, name, suite) => go({ ...q, [side]: name, suites: [suite] })}
             />
           </div>
           <p className="text-xs text-muted-foreground">{path.data.meaning}</p>

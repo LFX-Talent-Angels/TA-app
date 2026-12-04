@@ -92,7 +92,7 @@ export function GraphView({ nodes, edges, layout, selectedId, onSelect, label }:
   const select = useEffectEvent(onSelect)
 
   useEffect(() => {
-    const c = cytoscape({ container: host.current, elements: [], style: makeStyle(), minZoom: 0.15, maxZoom: 3, wheelSensitivity: 0.3 })
+    const c = cytoscape({ container: host.current, elements: [], style: makeStyle(), minZoom: 0.15, maxZoom: 3 })
     c.on('tap', 'node', (ev) => select(ev.target.id()))
     c.on('tap', (ev) => { if (ev.target === c) select(null) })
     c.on('mouseover', 'node', (ev) => { c.elements().not(ev.target.closedNeighborhood()).addClass('faded') })

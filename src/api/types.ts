@@ -203,7 +203,7 @@ export interface MapNode {
   cite: string
   /** Route mode only. */
   on_route?: boolean | null
-  /** Route mode only: the 1-based stop number on the route. */
+  /** Route mode only: the stop number on the route, counted from 0. */
   stop?: number | null
   confirmed_by?: string[] | null
 }

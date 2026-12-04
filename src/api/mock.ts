@@ -22,6 +22,11 @@ const fx = async <T = unknown>(name: string) => ((await import(`../fixtures/${na
 
 const upper = (s: string) => ({ esco: 'ESCO', onet: 'O*NET', sfia: 'SFIA', bls: 'BLS', jobtech: 'JobTech' })[s] ?? s
 
+async function knownNodes(): Promise<NodeRef[]> {
+  const [q, loc] = await Promise.all([fx<QueryResponse>('query'), fx<QueryResponse>('locate')])
+  return [...q.result.nodes, ...loc.results.flatMap((r) => r.nodes)]
+}
+
 async function pickedNode(id: string): Promise<QueryResponse> {
   const [q, loc, map] = await Promise.all([fx<QueryResponse>('query'), fx<QueryResponse>('locate'), fx<MapResponse>('map')])
   const known = [...q.result.nodes, ...loc.results.flatMap((r) => r.nodes)].find((n) => n.id === id)
@@ -64,6 +69,12 @@ export async function mockResponse(method: string, path: string, body?: unknown)
   if (key === 'POST /v1/query' || key === 'POST /v1/capabilities/locate' || key === 'POST /v1/capabilities/connect') {
     const text = ((body as QueryRequest | undefined)?.question ?? '').trim()
     if (ID.test(text)) return pickedNode(text)
+    // A pick sends the exact name plus the suite (the live API does not read ids here).
+    const suite = (body as QueryRequest | undefined)?.suite
+    if (suite) {
+      const hit = (await knownNodes()).find((n) => n.suite === suite && n.pref_label.toLowerCase() === text.toLowerCase())
+      if (hit) return pickedNode(hit.id)
+    }
     return fx(/chef/i.test(text) ? 'locate' : 'query')
   }
   if (key === 'POST /v1/capabilities/map') {
@@ -82,7 +93,10 @@ export async function mockResponse(method: string, path: string, body?: unknown)
       const edges = nodes.map((n) => ({ from_id: start, to_id: n.id, relation: 'related', graph_edge: 'RELATED_TO', strength: 'optional', suite: from.suite }))
       return { ...map, nodes: [{ ...from, level: 0 }, ...nodes], edges }
     }
-    return JSON.parse(JSON.stringify(map).replaceAll(map.nodes[0].id, start))
+    const rerooted = JSON.parse(JSON.stringify(map).replaceAll(map.nodes[0].id, start)) as MapResponse
+    const known = (await knownNodes()).find((n) => n.id === start)
+    if (known) Object.assign(rerooted.nodes[0], { label: known.pref_label, kind: known.kind, suite: known.suite })
+    return rerooted
   }
   if (key === 'POST /v1/capabilities/pathfind') {
     const p = await fx<PathfindResponse>('pathfind')

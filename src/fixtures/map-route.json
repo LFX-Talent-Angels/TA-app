@@ -109,7 +109,7 @@
    "suite": "esco",
    "cite": "http://data.europa.eu/esco/skill/5b9cde20-f1b9-4adc-bfb3-dbf70b14138d",
    "on_route": true,
-   "stop": 1
+   "stop": 0
   },
   {
    "id": "esco:skill:5be3d306-6cf1-4b49-aa1d-01651dd4ba4c",
@@ -119,7 +119,7 @@
    "suite": "esco",
    "cite": "http://data.europa.eu/esco/skill/5be3d306-6cf1-4b49-aa1d-01651dd4ba4c",
    "on_route": true,
-   "stop": 2
+   "stop": 1
   },
   {
    "id": "esco:skill:4c016b68-4116-468c-9dc6-42710c239e4a",
@@ -159,7 +159,7 @@
    "suite": "esco",
    "cite": "http://data.europa.eu/esco/isced-f/0613",
    "on_route": true,
-   "stop": 3
+   "stop": 2
   },
   {
    "id": "esco:occupation:d0aa0792-4345-474b-9365-686cf4869d2e",
@@ -722,5 +722,5 @@
   "confirmed_nodes": 0
  },
  "warnings": [],
- "_synthetic": "map.json with a breadth-first route between the start and a level-2 node marked on_route/stop; not a recorded route-mode response"
+ "_synthetic": "map.json with a breadth-first route between the start and a level-2 node marked on_route/stop; not a recorded route-mode response; stops are 0-based, as the live API returns them"
 }

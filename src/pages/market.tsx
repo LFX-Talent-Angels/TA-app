@@ -66,12 +66,14 @@ function ItemsTable({ d }: { d: DiscoverResponse }) {
   )
 }
 
-function Unclear({ d, chosen, setChosen, onRerun }: { d: DiscoverResponse; chosen: Pick[]; setChosen: (c: Pick[]) => void; onRerun: () => void }) {
+function Unclear({ d, chosen, setChosen, onRerun, applied }: { d: DiscoverResponse; chosen: Pick[]; setChosen: (c: Pick[]) => void; onRerun: () => void; applied: string[] }) {
   const byItem = new Map<string, { suite: string; candidates: DiscoverResponse['gaps'][string]['unclear'][number]['candidates'] }[]>()
   for (const [suite, g] of Object.entries(d.gaps)) for (const u of g.unclear) byItem.set(u.item, [...(byItem.get(u.item) ?? []), { suite, candidates: u.candidates }])
   const mine = d.resolved.filter((r) => r.picked && r.id)
   if (byItem.size === 0 && mine.length === 0) return null
-  const pending = buildPicks(chosen).length
+  const selected = buildPicks(chosen)
+  const fresh = selected.filter((p) => !applied.includes(p)).length
+  const changed = fresh > 0 || applied.some((p) => !selected.includes(p))
   const toggle = (item: string, id: string) =>
     setChosen(chosen.some((c) => c.item === item && c.id === id) ? chosen.filter((c) => !(c.item === item && c.id === id)) : [...chosen.filter((c) => !(c.item === item && c.id.split(':')[0] === id.split(':')[0])), { item, id }])
   return (
@@ -81,7 +83,7 @@ function Unclear({ d, chosen, setChosen, onRerun }: { d: DiscoverResponse; chose
         Some items match several records in a taxonomy. Talent Angels does not guess: pick the one you mean, then run again. You can leave any of them unpicked.
       </p>
       {mine.length > 0 && (
-        <p className="text-sm">Your picks so far: {mine.map((m) => `${m.item} = ${m.label} (${suiteLabel(m.suite)})`).join('; ')}.</p>
+        <p className="text-sm" data-testid="applied-picks"><strong>Applied in these results ({mine.length}):</strong> {mine.map((m) => `${m.item} = ${m.label} (${suiteLabel(m.suite)})`).join('; ')}.</p>
       )}
       <ul className="space-y-2">
         {[...byItem].map(([item, suites]) => {
@@ -107,7 +109,8 @@ function Unclear({ d, chosen, setChosen, onRerun }: { d: DiscoverResponse; chose
           )
         })}
       </ul>
-      <Button onClick={onRerun} disabled={pending === 0}>Re-run with {pending} {pending === 1 ? 'pick' : 'picks'}</Button>
+      <p className="text-sm text-muted-foreground" data-testid="pending-picks">Selected now: {selected.length}{applied.length > 0 ? `, of which ${fresh} not applied yet` : ''}.</p>
+      <Button onClick={onRerun} disabled={!changed}>Re-run with {selected.length} {selected.length === 1 ? 'pick' : 'picks'}{applied.length > 0 && fresh > 0 ? ` (${fresh} new)` : ''}</Button>
     </section>
   )
 }
@@ -237,7 +240,7 @@ function GraphTab({ d, k }: { d: DiscoverResponse; k: string }) {
   )
 }
 
-function Results({ d, k, chosen, setChosen, onRerun, before }: { d: DiscoverResponse; k: string; chosen: Pick[]; setChosen: (c: Pick[]) => void; onRerun: () => void; before: DiscoverResponse['summary'] | null }) {
+function Results({ d, k, chosen, setChosen, onRerun, applied, before }: { d: DiscoverResponse; k: string; chosen: Pick[]; setChosen: (c: Pick[]) => void; onRerun: () => void; applied: string[]; before: DiscoverResponse['summary'] | null }) {
   const [tab, setTab] = useState<'links' | 'more' | 'routes' | 'graph'>('links')
   const delta = before ? summaryDelta(before, d.summary) : null
   const tabs = [['links', 'Links and connectors'], ['more', 'Clusters and gaps'], ['routes', `Routes (${d.routes.length})`], ['graph', 'Graph']] as const
@@ -257,7 +260,7 @@ function Results({ d, k, chosen, setChosen, onRerun, before }: { d: DiscoverResp
         {d.input_notes.length > 0 && <p className="text-xs text-muted-foreground">{d.input_notes.join('; ')}</p>}
       </div>
       <ItemsTable d={d} />
-      <Unclear d={d} chosen={chosen} setChosen={setChosen} onRerun={onRerun} />
+      <Unclear d={d} chosen={chosen} setChosen={setChosen} onRerun={onRerun} applied={applied} />
       <section aria-label="Details" className="space-y-4">
         <TabList label="Result views" idPrefix="mt" value={tab} onChange={(t) => setTab(t as typeof tab)} tabs={tabs} />
         <div role="tabpanel" id={`mt-panel-${tab}`} aria-labelledby={`mt-tab-${tab}`}>
@@ -368,7 +371,7 @@ export function MarketPage() {
         <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive">{res.error} <Button size="sm" variant="outline" onClick={res.retry}>Retry</Button></div>
       )}
       {res.data && run && (
-        <Results d={res.data} k={key} chosen={chosen} setChosen={setChosen} onRerun={rerun} before={before} />
+        <Results d={res.data} k={key} chosen={chosen} setChosen={setChosen} onRerun={rerun} applied={run.picks} before={before} />
       )}
     </div>
   )

@@ -11,7 +11,7 @@ import { useJob } from '@/hooks/use-job'
 import { shouldPoll } from '@/lib/jobs'
 import { suiteLabel } from '@/lib/suites'
 
-const fileName = (p: string) => p.split(/[\\/]/).pop() ?? p
+const fileName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p
 
 function startError(e: unknown): string {
   if (!(e instanceof ApiError)) return e instanceof Error ? e.message : 'Could not start the job.'
@@ -32,7 +32,7 @@ function Result({ s, job }: { s: RunSummary; job: JobState }) {
   ]
   return (
     <section aria-label="Result" className="space-y-5">
-      <h2 className="text-xl font-semibold">Summary for {s.project}</h2>
+      <h2 className="text-xl font-semibold">Summary for {fileName(s.project)}</h2>
       <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-6">
         {stats.map(([k, v]) => (
           <div key={k} className="bg-card p-3"><dd className="font-heading text-xl font-semibold tabular-nums">{v}</dd><dt className="text-xs text-muted-foreground">{k}</dt></div>
@@ -55,7 +55,7 @@ function Result({ s, job }: { s: RunSummary; job: JobState }) {
       <div>
         <h3 className="text-sm font-semibold">Output files</h3>
         {s.outputs.length === 0 ? <p className="mt-1 text-sm text-muted-foreground">None reported.</p> : <ul className="mt-1 list-disc pl-5 text-sm">{s.outputs.map((o) => <li key={o}>{fileName(o)}</li>)}</ul>}
-        <p className="mt-2 text-xs text-muted-foreground">Download from the browser is coming. The files are on the server in {s.project}/out/. Job {job.id}.</p>
+        <p className="mt-2 text-xs text-muted-foreground">Download from the browser is coming. The files are on the server in {fileName(s.project)}/out/. Job {job.id}.</p>
       </div>
     </section>
   )

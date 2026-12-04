@@ -11,7 +11,7 @@ export interface GNode {
   cite?: string
   isStart?: boolean
   onRoute?: boolean
-  /** 1-based stop number on a route. */
+  /** 1-based stop number on a route (the API counts stops from 0). */
   stop?: number
 }
 
@@ -63,7 +63,7 @@ export function fromMap(m: MapResponse, opts: MapOptions = {}): Graph {
   const nodes: GNode[] = m.nodes.map((n) => ({
     id: n.id, label: n.label, kind: n.kind, suite: n.suite, cite: n.cite,
     level: n.level + (opts.levelOffset ?? 0),
-    ...(opts.expansion ? {} : { isStart: starts.has(n.id) && stops.size === 0, onRoute: !!n.on_route, stop: n.stop ?? undefined }),
+    ...(opts.expansion ? {} : { isStart: starts.has(n.id) && stops.size === 0, onRoute: !!n.on_route, stop: typeof n.stop === 'number' ? n.stop + 1 : undefined }),
   }))
   const edges: GEdge[] = m.edges.map((e) => {
     const g = toGraphEdge(e)

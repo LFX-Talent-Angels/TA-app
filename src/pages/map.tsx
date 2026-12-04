@@ -115,7 +115,8 @@ export function MapPage() {
       const incoming = fromMap(r, { expansion: true, levelOffset: level })
       const merged = mergeGraph(graph, incoming)
       setAdded({ key: reqKey, graph: mergeGraph(added.key === reqKey ? added.graph : EMPTY, incoming) })
-      setNote(merged.added ? `Added ${merged.added} nodes.` : 'Nothing new to add: those links are already on screen.')
+      const links = merged.edges.length - graph.edges.length
+      setNote(merged.added || links ? `Added ${merged.added} nodes and ${links} links.` : 'Nothing new to add: those links are already on screen.')
     } catch (e) {
       setNote(e instanceof Error ? e.message : 'Could not expand this node.')
     } finally {
@@ -123,9 +124,10 @@ export function MapPage() {
     }
   }
 
-  const pick = (_suite: string, c: { id: string }, side?: string | null) => {
+  // Route mode reads names, not node ids (a live API limit); start mode takes either.
+  const pick = (_suite: string, c: { id: string; label: string }, side?: string | null) => {
     const next = new URLSearchParams(params)
-    if (q.route) next.set(side === 'to' || side === 'target' ? 'route_to' : 'route_from', c.id)
+    if (q.route) next.set(side === 'to' || side === 'target' ? 'route_to' : 'route_from', c.label)
     else next.set('start', c.id)
     setSelected(null)
     setParams(next)

@@ -7,6 +7,8 @@ export function warningLabel(w: string): string {
   if (w === 'ambiguous') return 'Several matches'
   if (w === 'not_found') return 'No match'
   if (w === 'guided') return 'Guided match'
+  const also = /^also_matched:(\d+)$/.exec(w)
+  if (also) return `${also[1]} other matches`
   const via = /^via_([a-z]+):(.+)$/.exec(w)
   if (via) return `Found via ${suiteLabel(via[1])}: ${via[2]}`
   return w.replaceAll('_', ' ')
