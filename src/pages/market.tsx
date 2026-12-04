@@ -277,7 +277,7 @@ function Results({ d, k, chosen, setChosen, onRerun, applied, before }: { d: Dis
 
 export function MarketPage() {
   const [params] = useSearchParams()
-  const [text, setText] = useState(params.get('example') ? EXAMPLE_ITEMS.join('\n') : '')
+  const [text, setText] = useState(params.get('example') ? EXAMPLE_ITEMS.join('\n') : (params.get('items') ?? ''))
   const [depth, setDepth] = useState(2)
   const [breadth, setBreadth] = useState(4)
   const [suites, setSuites] = useState(ALL_SUITES)

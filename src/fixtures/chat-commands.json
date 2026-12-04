@@ -1,0 +1,62 @@
+[
+ {
+  "name": "help",
+  "args": "",
+  "description": "this list"
+ },
+ {
+  "name": "model",
+  "args": "",
+  "description": "pick a model; type to filter, arrows to move"
+ },
+ {
+  "name": "connect",
+  "args": "",
+  "description": "use your own LLM (OpenAI, Anthropic, Gemini, OpenRouter, Azure, a local Ollama, or any LiteLLM model); `/login` does the same"
+ },
+ {
+  "name": "save",
+  "args": "[name]",
+  "description": "save this session"
+ },
+ {
+  "name": "resume",
+  "args": "[name]",
+  "description": "resume a saved session (default: last)"
+ },
+ {
+  "name": "reset",
+  "args": "",
+  "description": "forget this conversation (your profile and history stay)"
+ },
+ {
+  "name": "reset-all",
+  "args": "",
+  "description": "forget everything: conversation, profile, and history"
+ },
+ {
+  "name": "map",
+  "args": "NAME [--depth N --breadth N --suites a,b --kinds k1,k2]",
+  "description": "map a skill or job; `/map --route FROM | TO` maps around the best route"
+ },
+ {
+  "name": "discover",
+  "args": "FILE [--depth N --breadth N --suites a,b]",
+  "description": "how a list of roles and skills connects"
+ },
+ {
+  "name": "roadmap",
+  "args": "FROM | TO",
+  "description": "what to learn to get from one job to another, in order"
+ },
+ {
+  "name": "successors",
+  "args": "SKILL [--depth N --breadth N]",
+  "description": "what comes after a skill"
+ },
+ {
+  "name": "tag",
+  "args": "PATH [--no-llm --limit N --suites a,b]",
+  "description": "tag documents against the taxonomies (can take minutes)"
+ }
+]

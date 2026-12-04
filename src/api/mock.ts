@@ -7,7 +7,7 @@
 //    three SAMPLE neighbours so Expand has something new to merge;
 //  - route mode returns map-route.json (synthetic);
 //  - "chef" as the start/from/skill returns an ambiguous suite, to demo the picker.
-import type { DiscoverRequest, MapRequest, MapResponse, NodeRef, PathfindRequest, PathfindResponse, QueryRequest, JobState, QueryResponse, SuccessorsRequest, SuccessorsResponse } from './types'
+import type { ChatRequest, ChatResponse, DiscoverRequest, LlmSettings, LlmSettingsIn, MapRequest, MapResponse, NodeRef, PathfindRequest, PathfindResponse, QueryRequest, JobState, QueryResponse, SuccessorsRequest, SuccessorsResponse } from './types'
 
 const MOCK_SESSION = 'mock-session'
 
@@ -48,6 +48,48 @@ const isChef = (t?: string | null) => t?.trim().toLowerCase() === 'chef'
 async function chefCandidates() {
   const loc = await fx<QueryResponse>('locate')
   return (loc.results.find((r) => r.suite === 'bls')?.nodes ?? []).map((n) => ({ id: n.id, label: n.pref_label, kind: n.kind }))
+}
+
+const result = (r: QueryResponse) => (r.results.length ? r.results : [r.result])
+
+async function chatReply(text: string): Promise<ChatResponse> {
+  const q = await fx<QueryResponse>('query')
+  const base: ChatResponse = { session_id: MOCK_SESSION, text: '', kind: 'chat', capability: null, output: null, results: [], pending_count: 0, bound_label: null, source_note: null, files: [], usage: q.usage, request: null }
+  const t = text.trim()
+  const slash = /^\/(\S+)\s*(.*)$/.exec(t)
+  if (slash) {
+    const [, name, arg] = slash
+    if (name === 'help') return { ...base, kind: 'command', text: (await fx<{ help: string }>('chat-help')).help }
+    if (name === 'connect' || name === 'login') return { ...base, kind: 'command', request: 'login' }
+    if (name === 'model') return { ...base, kind: 'command', request: 'model_pick' }
+    if (name === 'map' || name === 'successors' || name === 'roadmap') {
+      const output = (await fx<Record<string, unknown>>(name === 'map' ? (arg.includes('--route') ? 'map-route' : 'map') : name)) as Record<string, unknown>
+      const files = name === 'map' ? ['map.json', 'map.html'] : [`${name}.json`, `${name}.html`]
+      return { ...base, kind: 'capability', capability: name, output, files, usage: null, text: `Sample ${name} for "${arg}". The full result is in the files below.` }
+    }
+    if (name === 'discover' || name === 'tag') return { ...base, kind: 'command', text: 'That reads a file on the server, so it is off in sample data.' }
+    return { ...base, kind: 'command', text: `${t.split(' ')[0]} isn't a command. /help lists the ones I know.` }
+  }
+  if (/^\d$/.test(t)) return { ...base, text: `Picked option ${t}. (Sample data: the same answer comes back.)`, results: result(q).slice(0, 1) }
+  const pick = /^(.+) in (ESCO|O\*NET|SFIA|BLS|JobTech)$/.exec(t)
+  if (pick) {
+    const suite = ({ ESCO: 'esco', 'O*NET': 'onet', SFIA: 'sfia', BLS: 'bls', JobTech: 'jobtech' } as Record<string, string>)[pick[2]]
+    const hit = (await knownNodes()).find((n) => n.suite === suite && n.pref_label.toLowerCase() === pick[1].toLowerCase())
+    if (hit) {
+      const p = await pickedNode(hit.id)
+      return { ...base, text: p.answer, capability: 'locate', results: result(p), usage: p.usage }
+    }
+  }
+  const key = /chef/i.test(t) ? 'locate' : 'query'
+  const r = await fx<QueryResponse>(key)
+  return { ...base, text: r.answer, capability: r.capability, results: result(r), usage: r.usage }
+}
+
+let llmMock: LlmSettings | null = null
+
+async function llmSettings(): Promise<LlmSettings> {
+  llmMock ??= await fx<LlmSettings>('llm-settings')
+  return llmMock
 }
 
 async function mockJob(id: string) {
@@ -97,6 +139,21 @@ export async function mockResponse(method: string, path: string, body?: unknown)
     const known = (await knownNodes()).find((n) => n.id === start)
     if (known) Object.assign(rerooted.nodes[0], { label: known.pref_label, kind: known.kind, suite: known.suite })
     return rerooted
+  }
+  if (key === 'POST /v1/chat') return chatReply((body as ChatRequest).text)
+  if (key === 'GET /v1/chat/commands') return fx('chat-commands')
+  if (key === 'GET /v1/settings/llm') return llmSettings()
+  if (key === 'POST /v1/settings/llm/test') return { ok: true, message: 'the model answered (sample data)' }
+  if (key === 'PUT /v1/settings/llm') {
+    const b = body as LlmSettingsIn
+    const cur = await llmSettings()
+    const model = b.model || cur.providers.find((p) => p.id === b.provider)?.default_model || ''
+    llmMock = { ...cur, current: { provider: b.provider === 'none' ? 'none' : 'litellm', preset: b.provider, model, answer_mode: b.answer_mode ?? cur.current.answer_mode, reasoning: b.reasoning ?? cur.current.reasoning }, saved_file: true }
+    return { ...llmMock, warnings: [] }
+  }
+  if (key === 'DELETE /v1/settings/llm') {
+    llmMock = null
+    return llmSettings()
   }
   if (key === 'POST /v1/capabilities/pathfind') {
     const p = await fx<PathfindResponse>('pathfind')

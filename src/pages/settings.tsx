@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Switch } from '@/components/ui/switch'
+import { ModelSettings } from '@/components/model-settings'
 import { useHealth } from '@/hooks/use-health'
 
 function ToggleRow({ id, label, hint, checked, onChange }: { id: string; label: string; hint: string; checked: boolean; onChange: (v: boolean) => void }) {
@@ -84,8 +85,16 @@ export function Settings() {
         </CardContent>
       </Card>
 
+      <Card>
+        <CardHeader>
+          <CardTitle className="font-heading text-lg">Model</CardTitle>
+          <CardDescription>The model that phrases chat answers. Facts always come from the taxonomies.</CardDescription>
+        </CardHeader>
+        <CardContent><ModelSettings /></CardContent>
+      </Card>
+
       <p className="text-sm text-muted-foreground">
-        Per-user model keys come later. For now the model and the taxonomies are set in the server’s environment.
+        The model applies to the whole server, not to one user. Keys you enter here are written to the server&rsquo;s settings file and are never shown again.
       </p>
     </div>
   )

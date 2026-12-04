@@ -1,0 +1,118 @@
+{
+ "_synthetic": "hand-written; same shape as GET /v1/settings/llm",
+ "enabled": true,
+ "providers": [
+  {
+   "id": "openai",
+   "label": "OpenAI",
+   "default_model": "openai/gpt-4o-mini",
+   "model_hint": "openai/gpt-4o-mini",
+   "key_env": "OPENAI_API_KEY",
+   "extras": []
+  },
+  {
+   "id": "anthropic",
+   "label": "Anthropic",
+   "default_model": "anthropic/claude-haiku-4-5",
+   "model_hint": "anthropic/claude-haiku-4-5",
+   "key_env": "ANTHROPIC_API_KEY",
+   "extras": []
+  },
+  {
+   "id": "gemini",
+   "label": "Google Gemini",
+   "default_model": "gemini/gemini-2.5-flash",
+   "model_hint": "gemini/gemini-2.5-flash",
+   "key_env": "GEMINI_API_KEY",
+   "extras": []
+  },
+  {
+   "id": "openrouter",
+   "label": "OpenRouter",
+   "default_model": "openrouter/poolside/laguna-s-2.1:free",
+   "model_hint": "openrouter/poolside/laguna-s-2.1:free",
+   "key_env": "OPENROUTER_API_KEY",
+   "extras": []
+  },
+  {
+   "id": "azure",
+   "label": "Azure OpenAI",
+   "default_model": "",
+   "model_hint": "azure/<your deployment>",
+   "key_env": "AZURE_API_KEY",
+   "extras": [
+    {
+     "name": "AZURE_API_BASE",
+     "default": ""
+    },
+    {
+     "name": "AZURE_API_VERSION",
+     "default": "2024-10-21"
+    }
+   ]
+  },
+  {
+   "id": "ollama",
+   "label": "Ollama (local, no key)",
+   "default_model": "ollama/llama3.1",
+   "model_hint": "ollama/llama3.1",
+   "key_env": null,
+   "extras": [
+    {
+     "name": "OLLAMA_API_BASE",
+     "default": "http://localhost:11434"
+    }
+   ]
+  },
+  {
+   "id": "litellm",
+   "label": "Any LiteLLM model string",
+   "default_model": "",
+   "model_hint": "",
+   "key_env": "TA_LLM_API_KEY",
+   "extras": [
+    {
+     "name": "TA_LLM_API_BASE",
+     "default": ""
+    }
+   ]
+  },
+  {
+   "id": "azure_ai",
+   "label": "Azure AI Foundry",
+   "default_model": "",
+   "model_hint": "azure_ai/<your deployment>",
+   "key_env": "AZURE_AI_API_KEY",
+   "extras": [
+    {
+     "name": "AZURE_AI_API_BASE",
+     "default": ""
+    }
+   ]
+  }
+ ],
+ "current": {
+  "provider": "litellm",
+  "preset": "azure_ai",
+  "model": "azure_ai/sample-model",
+  "answer_mode": "structured",
+  "reasoning": false
+ },
+ "keys": {
+  "AZURE_AI_API_KEY": {
+   "set": true,
+   "source": ".env"
+  },
+  "AZURE_AI_API_BASE": {
+   "set": true,
+   "source": ".env",
+   "value": "https://example.invalid/models"
+  },
+  "OPENAI_API_KEY": {
+   "set": false,
+   "source": "none"
+  }
+ },
+ "llm_error": null,
+ "saved_file": false
+}

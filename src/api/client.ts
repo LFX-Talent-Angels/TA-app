@@ -1,7 +1,7 @@
 import { mockResponse } from './mock'
 import { API_URL, getSettings, updateSettings } from './settings'
 import type {
-  DiscoverRequest, DiscoverResponse, HealthResponse, JobState, Manifest, MapRequest, MapResponse,
+  ChatRequest, ChatResponse, CommandInfo, DiscoverRequest, DiscoverResponse, HealthResponse, LlmSettings, LlmSettingsIn, JobState, Manifest, MapRequest, MapResponse,
   PathfindRequest, PathfindResponse, QueryRequest, QueryResponse, RoadmapRequest, RoadmapResponse, RunRequest,
   SessionCreated, SessionErased, SessionHistory, SuccessorsRequest, SuccessorsResponse, TagRequest,
 } from './types'
@@ -51,7 +51,17 @@ export const api = {
   health: (signal?: AbortSignal) => call<HealthResponse>('GET', '/v1/health', undefined, signal),
   capabilities: () => call<Manifest>('GET', '/v1/capabilities'),
 
-  // chat turns (may call the model to phrase the answer)
+  // the terminal chat over HTTP: slash commands, compare, successors, pending yes/no, picks
+  chat: (b: ChatRequest, signal?: AbortSignal) => post<ChatResponse>('/v1/chat', b, signal),
+  chatCommands: () => call<CommandInfo[]>('GET', '/v1/chat/commands'),
+
+  // model settings (403 unless the server allows them; keys are write-only)
+  llmSettings: () => call<LlmSettings>('GET', '/v1/settings/llm'),
+  testLlm: (b: LlmSettingsIn) => post<{ ok: boolean; message: string }>('/v1/settings/llm/test', b),
+  saveLlm: (b: LlmSettingsIn) => call<LlmSettings>('PUT', '/v1/settings/llm', b),
+  revertLlm: () => call<LlmSettings>('DELETE', '/v1/settings/llm'),
+
+  // chat turns (older route; the Chat screen uses `chat`)
   query: (b: QueryRequest, signal?: AbortSignal) => post<QueryResponse>('/v1/query', b, signal),
   locate: (b: QueryRequest, signal?: AbortSignal) => post<QueryResponse>('/v1/capabilities/locate', b, signal),
   connect: (b: QueryRequest, signal?: AbortSignal) => post<QueryResponse>('/v1/capabilities/connect', b, signal),

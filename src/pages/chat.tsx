@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import ReactMarkdown from 'react-markdown'
 import { useSearchParams } from 'react-router'
 import { ArrowRight, Loader2, Plus, RotateCw, Send, Trash2 } from 'lucide-react'
 import { api } from '@/api/client'
-import type { QueryResponse, TurnMemo } from '@/api/types'
+import type { ChatResponse, CommandInfo, TurnMemo } from '@/api/types'
+import { ChatOutput } from '@/components/chat-output'
 import type { Candidate } from '@/components/disambiguation-picker'
+import { ModelDialog } from '@/components/model-settings'
 import { NodeChip } from '@/components/node-chip'
 import { SuiteResults } from '@/components/suite-results'
 import { Badge } from '@/components/ui/badge'
@@ -15,14 +18,12 @@ import { suiteLabel } from '@/lib/suites'
 
 interface Turn {
   id: number
-  /** What was sent. For a pick this is the node's exact name (the API does not take node ids here). */
+  /** What was sent. */
   question: string
-  /** Narrows the search to one taxonomy (used for picks). */
-  suite?: string
   /** What the user sees as their message. */
   shown: string
   status: 'pending' | 'done' | 'error'
-  response?: QueryResponse
+  response?: ChatResponse
   memo?: TurnMemo
   error?: string
 }
@@ -34,6 +35,9 @@ const EXAMPLES = [
   'path from nurse to midwife in ESCO',
 ]
 
+/** The terminal asks "Reply **yes** to start" before a tag run that uses the model. */
+const asksYesNo = (text: string) => /reply \*\*yes\*\*/i.test(text)
+
 function Pending() {
   const [secs, setSecs] = useState(0)
   useEffect(() => {
@@ -42,60 +46,68 @@ function Pending() {
   }, [])
   return (
     <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-      <Loader2 className="size-4 animate-spin" aria-hidden />
-      Searching the taxonomies{secs >= 4 ? `. Still working (${secs} s); some questions take up to 16 s` : '…'}
+      <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />
+      Working{secs >= 4 ? `. Still going (${secs} s); some commands take a while` : '…'}
     </p>
   )
 }
 
-function Usage({ r }: { r: QueryResponse }) {
-  const g = r.usage.gen_ai as { calls?: number; request_model?: string }
+function Usage({ r }: { r: ChatResponse }) {
+  if (!r.usage) return null
+  const g = r.usage.gen_ai as { calls?: number }
   const cost = r.usage.cost_usd as { total?: number }
   return (
     <details className="text-xs text-muted-foreground">
       <summary className="cursor-pointer select-none">Usage</summary>
       <p className="mt-1">
-        {g.calls ?? 0} model calls · {r.usage.graph.queries} graph queries in {r.usage.graph.total_ms} ms
+        {g.calls ?? 0} model calls {'·'} {r.usage.graph.queries} graph queries in {r.usage.graph.total_ms} ms
         {typeof cost.total === 'number' ? ` · cost $${cost.total.toFixed(4)}` : ''}
       </p>
     </details>
   )
 }
 
-function Answer({ turn, onPick, busy }: { turn: Turn; onPick: (c: Candidate) => void; busy: boolean }) {
+/** Markdown from the server, drawn without raw HTML (react-markdown escapes it). */
+function Markdown({ text }: { text: string }) {
+  return (
+    <div className="space-y-2 text-pretty leading-relaxed [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5">
+      <ReactMarkdown components={{ a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer" className="underline underline-offset-2">{children}</a> }}>{text}</ReactMarkdown>
+    </div>
+  )
+}
+
+function Answer({ turn, onPick, onSend, busy, last }: { turn: Turn; onPick: (c: Candidate) => void; onSend: (t: string) => void; busy: boolean; last: boolean }) {
   const { health } = useHealth()
   const r = turn.response
-  const text = r?.answer ?? turn.memo?.answer ?? ''
+  const text = r?.text ?? turn.memo?.answer ?? ''
   // The model only wrote this text if one is configured and this turn actually called it.
-  const modelWritten = (health?.llm_provider ?? 'none') !== 'none' && (r ? Number((r.usage.gen_ai as { calls?: number }).calls ?? 0) > 0 : true)
-  const results = r ? (r.results.length ? r.results : [r.result]) : []
+  const modelWritten = r?.kind === 'chat' && (health?.llm_provider ?? 'none') !== 'none' && Number((r.usage?.gen_ai as { calls?: number } | undefined)?.calls ?? 0) > 0
+  const label = r?.kind === 'command' ? null : modelWritten ? 'Written by the model' : 'From the graph'
 
   return (
     <div className="space-y-3 rounded-lg border bg-card p-4">
-      {r && r.plan.length > 0 && (
+      {r?.capability && r.kind !== 'command' && (
         <ol aria-label="Steps taken" className="flex flex-wrap items-center gap-1">
-          {r.plan.map((p, i) => (
-            <li key={`${p}-${i}`} className="flex items-center gap-1">
-              {i > 0 && <ArrowRight className="size-3 text-muted-foreground" aria-hidden />}
-              <Badge variant="outline">{p}</Badge>
-            </li>
-          ))}
+          <li><Badge variant="outline">{r.capability}</Badge></li>
+          {r.kind === 'capability' && <li className="flex items-center gap-1"><ArrowRight className="size-3 text-muted-foreground" aria-hidden /><Badge variant="outline">no model call</Badge></li>}
         </ol>
       )}
       <div>
-        <Badge variant={modelWritten ? 'secondary' : 'outline'} className="mb-1.5">
-          {modelWritten ? 'Written by the model' : 'From the graph'}
-        </Badge>
-        <p className="whitespace-pre-line text-pretty leading-relaxed">{text}</p>
+        {label && <Badge variant={modelWritten ? 'secondary' : 'outline'} className="mb-1.5">{label}</Badge>}
+        {text && <Markdown text={text} />}
       </div>
-      {r && <SuiteResults results={results} onPick={onPick} disabled={busy} />}
+      {r?.output && <ChatOutput capability={r.capability} output={r.output} files={r.files} />}
+      {r && r.results.length > 0 && <SuiteResults results={r.results} onPick={onPick} disabled={busy} />}
       {turn.memo && !r && (
         <div className="flex flex-wrap gap-1.5">
-          {turn.memo.suites.flatMap((s) =>
-            s.node_ids.map((id, i) => (
-              <NodeChip key={id} id={id} label={s.node_labels[i] ?? id} kind={s.capability} suite={s.suite} />
-            )),
-          )}
+          {turn.memo.suites.flatMap((s) => s.node_ids.map((id, i) => <NodeChip key={id} id={id} label={s.node_labels[i] ?? id} kind={s.capability} suite={s.suite} />))}
+        </div>
+      )}
+      {r && r.kind === 'chat' && r.pending_count > 0 && /^\s*\d+\.\s/m.test(r.text) && <p className="text-xs text-muted-foreground">Pick by typing its number, as in the terminal.</p>}
+      {last && r && asksYesNo(r.text) && (
+        <div className="flex gap-2">
+          <Button size="sm" onClick={() => onSend('yes')} disabled={busy}>Yes, start</Button>
+          <Button size="sm" variant="outline" onClick={() => onSend('no')} disabled={busy}>No, cancel</Button>
         </div>
       )}
       {r && <Usage r={r} />}
@@ -110,8 +122,13 @@ export function Chat() {
   const [draft, setDraft] = useState(params.get('q') ?? '')
   const [confirmErase, setConfirmErase] = useState(false)
   const [eraseError, setEraseError] = useState<string | null>(null)
+  const [dialog, setDialog] = useState<'login' | 'model_pick' | null>(null)
+  const [cmds, setCmds] = useState<CommandInfo[]>([])
+  const [active, setActive] = useState(0)
+  const [dismissed, setDismissed] = useState(false)
   const nextId = useRef(1)
   const endRef = useRef<HTMLDivElement>(null)
+  const cmdsLoaded = useRef(false)
   const busy = turns.some((t) => t.status === 'pending')
 
   // Reopen an existing session: load its turns once.
@@ -132,21 +149,30 @@ export function Chat() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // The slash-command list, fetched the first time a line starts with "/".
+  useEffect(() => {
+    if (!draft.startsWith('/') || cmdsLoaded.current) return
+    cmdsLoaded.current = true
+    api.chatCommands().then(setCmds, () => { cmdsLoaded.current = false })
+  }, [draft])
+
   useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }) }, [turns])
+
+  const token = draft.startsWith('/') && !/\s/.test(draft) ? draft.slice(1).toLowerCase() : null
+  const matches = token === null ? [] : cmds.filter((c) => c.name.startsWith(token))
+  const popupOpen = matches.length > 0 && !dismissed
+  const current = draft.startsWith('/') ? cmds.find((c) => c.name === draft.slice(1).split(/\s/)[0].toLowerCase()) : undefined
 
   const patch = (id: number, p: Partial<Turn>) => setTurns((cur) => cur.map((t) => (t.id === id ? { ...t, ...p } : t)))
 
-  async function send(question: string, shown = question, suite?: string) {
+  async function send(question: string, shown = question) {
     const id = nextId.current++
-    setTurns((cur) => [...cur, { id, question, suite, shown, status: 'pending' }])
+    setTurns((cur) => [...cur, { id, question, shown, status: 'pending' }])
     try {
-      let sid = session
-      if (!sid) {
-        sid = (await api.createSession()).session_id
-        setParams({ session: sid }, { replace: true })
-      }
-      const response = await api.query({ question, session_id: sid, ...(suite ? { suite } : {}) })
+      const response = await api.chat({ text: question, session_id: session })
+      if (response.session_id !== session) setParams({ session: response.session_id }, { replace: true })
       patch(id, { status: 'done', response })
+      if (response.request) setDialog(response.request)
     } catch (e) {
       patch(id, { status: 'error', error: e instanceof Error ? e.message : 'Something went wrong.' })
     }
@@ -160,9 +186,29 @@ export function Chat() {
     void send(q)
   }
 
+  function complete(c: CommandInfo) {
+    setDraft(`/${c.name} `)
+    setActive(0)
+    setDismissed(false)
+  }
+
+  function keys(e: KeyboardEvent<HTMLInputElement>) {
+    if (!popupOpen) return
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      setActive((i) => (i + (e.key === 'ArrowDown' ? 1 : matches.length - 1)) % matches.length)
+    } else if (e.key === 'Tab' || (e.key === 'Enter' && token !== matches[active]?.name)) {
+      e.preventDefault()
+      complete(matches[active] ?? matches[0])
+    } else if (e.key === 'Escape') {
+      e.preventDefault()
+      setDismissed(true)
+    }
+  }
+
   function retry(t: Turn) {
     setTurns((cur) => cur.filter((x) => x.id !== t.id))
-    void send(t.question, t.shown, t.suite)
+    void send(t.question, t.shown)
   }
 
   function reset() {
@@ -199,7 +245,7 @@ export function Chat() {
       <div className="mt-6 flex-1 space-y-6" role="log" aria-live="polite" aria-label="Conversation">
         {turns.length === 0 && (
           <div className="max-w-xl">
-            <p className="text-muted-foreground">Ask about a job or skill. Answers cite the taxonomy nodes they come from.</p>
+            <p className="text-muted-foreground">Ask about a job or skill, or type / for commands. Answers cite the taxonomy nodes they come from.</p>
             <ul className="mt-4 flex flex-wrap gap-2" aria-label="Example questions">
               {EXAMPLES.map((ex) => (
                 <li key={ex}>
@@ -211,7 +257,7 @@ export function Chat() {
             </ul>
           </div>
         )}
-        {turns.map((t) => (
+        {turns.map((t, i) => (
           <div key={t.id} className="space-y-2">
             <p className="ml-auto w-fit max-w-[85%] rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground">{t.shown}</p>
             {t.status === 'pending' && <Pending />}
@@ -229,7 +275,9 @@ export function Chat() {
               <Answer
                 turn={t}
                 busy={busy}
-                onPick={(c: Candidate) => void send(c.label, `${c.label} (${c.suite ? suiteLabel(c.suite) : c.kind})`, c.suite)}
+                last={i === turns.length - 1}
+                onSend={(x) => void send(x)}
+                onPick={(c: Candidate) => void send(`${c.label} in ${c.suite ? suiteLabel(c.suite) : ''}`.trim(), `${c.label} (${c.suite ? suiteLabel(c.suite) : c.kind})`)}
               />
             )}
           </div>
@@ -237,13 +285,49 @@ export function Chat() {
         <div ref={endRef} />
       </div>
 
-      <form onSubmit={submit} className="sticky bottom-0 mt-6 flex gap-2 bg-background/95 py-3 backdrop-blur">
-        <label htmlFor="ask" className="sr-only">Ask a question</label>
-        <Input id="ask" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Ask about a job or skill…" autoComplete="off" maxLength={1000} />
-        <Button type="submit" disabled={busy || !draft.trim()}>
-          <Send aria-hidden /> Ask
-        </Button>
+      <form onSubmit={submit} className="sticky bottom-0 mt-6 bg-background/95 py-3 backdrop-blur">
+        <div className="relative flex gap-2">
+          {popupOpen && (
+            <ul id="slash-list" role="listbox" aria-label="Commands" className="absolute bottom-full left-0 mb-2 max-h-72 w-full max-w-xl overflow-auto rounded-lg border bg-popover p-1 shadow-md">
+              {matches.map((c, i) => (
+                <li
+                  key={c.name}
+                  id={`slash-${c.name}`}
+                  role="option"
+                  aria-selected={i === active}
+                  onMouseDown={(e) => { e.preventDefault(); complete(c) }}
+                  className={`cursor-pointer rounded-md px-3 py-1.5 text-sm ${i === active ? 'bg-accent' : ''}`}
+                >
+                  <span className="font-medium">/{c.name}</span> <span className="text-muted-foreground">{c.args}</span>
+                  <span className="block text-xs text-muted-foreground">{c.description}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <label htmlFor="ask" className="sr-only">Ask a question, or type / for commands</label>
+          <Input
+            id="ask"
+            role="combobox"
+            aria-expanded={popupOpen}
+            aria-controls="slash-list"
+            aria-autocomplete="list"
+            aria-activedescendant={popupOpen && matches[active] ? `slash-${matches[active].name}` : undefined}
+            value={draft}
+            onChange={(e) => { setDraft(e.target.value); setActive(0); setDismissed(false) }}
+            onKeyDown={keys}
+            placeholder="Ask about a job or skill, or type / for commands…"
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={1000}
+          />
+          <Button type="submit" disabled={busy || !draft.trim()}>
+            <Send aria-hidden /> Ask
+          </Button>
+        </div>
+        {current && <p className="mt-1.5 text-xs text-muted-foreground" data-testid="slash-hint"><code>/{current.name} {current.args}</code> {'—'} {current.description}</p>}
       </form>
+
+      <ModelDialog open={dialog !== null} onOpenChange={(o) => !o && setDialog(null)} title={dialog === 'model_pick' ? 'Pick a model' : 'Connect a model'} />
 
       <Dialog open={confirmErase} onOpenChange={setConfirmErase}>
         <DialogContent>

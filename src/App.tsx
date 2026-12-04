@@ -2,7 +2,6 @@ import { lazy, Suspense } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router'
 import { AppShell } from '@/components/app-shell'
 import { features } from '@/features'
-import { Chat } from '@/pages/chat'
 import { Home } from '@/pages/home'
 import { NodePage } from '@/pages/node'
 import { Placeholder } from '@/pages/placeholder'
@@ -11,6 +10,7 @@ import { TaggingPage } from '@/pages/tagging'
 import { Settings } from '@/pages/settings'
 
 // The graph screens are lazy so Cytoscape stays out of the main bundle.
+const Chat = lazy(() => import('@/pages/chat').then((m) => ({ default: m.Chat })))
 const MapPage = lazy(() => import('@/pages/map').then((m) => ({ default: m.MapPage })))
 const NextPage = lazy(() => import('@/pages/next').then((m) => ({ default: m.NextPage })))
 const MarketPage = lazy(() => import('@/pages/market').then((m) => ({ default: m.MarketPage })))
