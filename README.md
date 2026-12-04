@@ -6,19 +6,43 @@ Part of the [`LFX-Talent-Angels`](https://github.com/LFX-Talent-Angels) org. For
 project-wide docs, onboarding, and rules, see
 [`TA-workspace`](https://github.com/LFX-Talent-Angels/TA-workspace).
 
-## Status: placeholder
+## Status
 
-This repo reserves the app's place in the architecture (see ADR-0004 and
-`TA-workspace/docs/architecture/SYSTEM.md`). **No frontend stack has been
-chosen yet** — that decision gets its own ADR when frontend work starts.
+Step 1 of the platform UI (ADR-0010): React + Vite + TypeScript (strict) + Tailwind CSS v4 +
+shadcn/ui + react-router. Built: app shell, Ctrl K palette, API client with a sample-data mode,
+and Settings. The other screens are placeholders.
 
-What is already decided (by the system architecture):
+The app talks only to the [`TA-agents`](https://github.com/LFX-Talent-Angels/TA-agents) FastAPI
+edge. It never queries taxonomy graphs directly.
 
-- The app talks to the assistant runtime in
-  [`TA-agents`](https://github.com/LFX-Talent-Angels/TA-agents) through its
-  **thin FastAPI edge** — all reasoning stays server-side in the agent loop.
-- The app never queries taxonomy graphs directly; suites are an internal
-  concern of `TA-taxonomies`.
+## Run it
+
+```bash
+npm install
+cp .env.example .env     # optional; the .env file is gitignored
+npm run dev              # http://localhost:5173
+```
+
+**Sample data (no backend).** Run with `VITE_TA_MOCK=1 npm run dev`, or switch on "Use sample data"
+in Settings (saved in localStorage). Responses are recorded real API runs in `src/fixtures/`
+(`roadmap.json`, `health.json` and `job.json` are hand-made). "Fall back to sample data" in
+Settings serves them only when the API is unreachable.
+
+**Against a local API.** In `TA-agents`:
+
+```bash
+TA_CORS_ORIGINS=http://localhost:5173 uv run uvicorn talent_angels.api.app:app
+```
+
+The app uses `VITE_TA_API_URL` (default `http://127.0.0.1:8000`).
+
+## Checks
+
+```bash
+npm run build && npm run lint && npm test && npm run e2e   # e2e builds and runs in sample-data mode
+```
+
+First e2e run: `npx playwright install chromium`.
 
 ## Contributing
 

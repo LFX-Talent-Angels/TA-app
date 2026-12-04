@@ -1,0 +1,14 @@
+{
+  "_synthetic": "hand-written tag job for mock mode; not a recorded response",
+  "id": "mock-job-1",
+  "capability": "tag",
+  "status": "done",
+  "call": null,
+  "pid": 0,
+  "started_at": "2026-12-02T01:00:00Z",
+  "finished_at": "2026-12-02T01:00:09Z",
+  "cancel_requested": false,
+  "progress": ["3/3 rows tagged"],
+  "step": { "label": "tagging rows", "done": 3, "total": 3 },
+  "result": { "status": "ok", "output": { "rows": 3 }, "warnings": [], "candidates": {}, "error": null, "errors": [] }
+}

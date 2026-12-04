@@ -1,0 +1,462 @@
+// Hand-written TypeScript mirrors of the TA-agents wire models. Keep in sync with:
+//   TA-agents/src/talent_angels/engine/outputs.py, contracts/models.py, api/schemas.py,
+//   engine/inputs.py, engine/jobs.py, assistant/memo.py
+// The engine routes (map, pathfind, roadmap, successors, discover) are `dict[str, Any]` in
+// OpenAPI, so their shapes below follow the recorded real responses (src/fixtures/*.json) and
+// the output_schema in GET /v1/capabilities. Later this file can be generated (ADR-0010 #3).
+
+// --- contract (contracts/models.py) ---------------------------------------------------
+export interface NodeRef {
+  id: string
+  suite: string
+  source: string
+  source_id: string
+  kind: string
+  pref_label: string
+  alt_labels: string[]
+  description: string | null
+  facts: Record<string, string | number | boolean>
+}
+export interface EdgeRef {
+  type: string
+  suite: string
+  source_node_id: string
+  target_node_id: string
+  properties: Record<string, unknown>
+}
+export interface EvidencePointer {
+  suite: string
+  pointer: string
+}
+export interface Route {
+  node_ids: string[]
+  edges: EdgeRef[]
+  [k: string]: unknown
+}
+export interface AgentResult {
+  capability: string
+  suite: string
+  nodes: NodeRef[]
+  edges: EdgeRef[]
+  evidence: EvidencePointer[]
+  confidence: number | null
+  /** e.g. "ambiguous", "not_found", "via_esco:chef" */
+  warnings: string[]
+  routes: Route[]
+}
+
+// --- edge: chat (api/schemas.py) ------------------------------------------------------
+export interface QueryRequest {
+  question: string
+  suite?: string | null
+  kind?: string | null
+  session_id?: string | null
+}
+export interface UsageInfo {
+  gen_ai: Record<string, unknown>
+  cost_usd: Record<string, unknown>
+  graph: { queries: number; total_ms: number }
+  tools: { name: string; ms: number; ok: boolean; args: unknown }[]
+}
+export interface QueryResponse {
+  run_id: string
+  session_id: string
+  capability: string
+  plan: string[]
+  suite: string
+  suites: string[]
+  result: AgentResult
+  results: AgentResult[]
+  /** Model-written text. Label it as such in the UI; only nodes/edges are taxonomy fact. */
+  answer: string
+  usage: UsageInfo
+}
+export interface SuiteHealth {
+  name: string
+  reachable: boolean
+}
+export interface HealthResponse {
+  status: 'ok' | 'degraded' | string
+  neo4j_reachable: boolean
+  suites: SuiteHealth[]
+  llm_provider: string
+  llm_model: string
+  llm_error: string | null
+}
+export interface SessionCreated {
+  session_id: string
+}
+export interface SuiteMemo {
+  suite: string
+  capability: string
+  node_ids: string[]
+  node_labels: string[]
+  node_count: number
+  warnings: string[]
+}
+export interface TurnMemo {
+  ts: string
+  run_id: string
+  question: string
+  capability: string
+  answer: string
+  suites: SuiteMemo[]
+}
+export interface SessionHistory {
+  session_id: string
+  turns: TurnMemo[]
+}
+export interface SessionErased {
+  session_id: string
+  session_files_deleted: number
+  history_deleted: boolean
+}
+
+// --- engine inputs (engine/inputs.py) -------------------------------------------------
+export interface LocateRequest {
+  text: string
+  kind?: string | null
+  suite?: string | null
+}
+export interface PathfindRequest {
+  from: string
+  to: string
+  suites?: string[] | null
+}
+export interface RoadmapRequest extends PathfindRequest {
+  per_step?: number
+}
+export interface SuccessorsRequest {
+  skill: string
+  suites?: string[] | null
+  depth?: number
+  breadth?: number
+  max_nodes?: number
+}
+/** Give either `start`, or both `route_from` and `route_to`. */
+export interface MapRequest {
+  start?: string | null
+  route_from?: string | null
+  route_to?: string | null
+  suites?: string[] | null
+  depth?: number
+  breadth?: number | null
+  kinds?: string[] | null
+  max_nodes?: number
+}
+export interface DiscoverItem {
+  item: string
+  kind?: string | null
+  related_to?: string[]
+}
+export interface DiscoverRequest {
+  items: DiscoverItem[]
+  suites?: string[] | null
+  depth?: number
+  breadth?: number
+  kinds?: string[] | null
+  max_nodes?: number
+  /** A previous result's `resolved` block: skips resolution. */
+  nodes?: Record<string, unknown>[] | null
+  /** Your own match for an unclear item, as "item=node id". */
+  picks?: string[]
+}
+export interface TagRequest {
+  path: string
+  no_llm?: boolean
+  limit?: number | null
+  rows?: string | null
+  suites?: string[] | null
+  depth?: 'leaves' | 'headings' | 'all' | null
+  profile?: string | null
+  refresh?: boolean
+  fresh?: boolean
+  workers?: number
+}
+export interface RunRequest<I = Record<string, unknown>> {
+  capability: string
+  input: I
+}
+
+// --- engine outputs (shapes of the recorded responses) --------------------------------
+export interface NodeCite {
+  id: string
+  label: string
+  kind?: string
+  cite?: string
+}
+export interface Candidate {
+  id: string
+  label: string
+  kind: string
+  confidence?: number
+  method?: string
+  side?: string
+}
+
+export interface MapNode {
+  id: string
+  label: string
+  kind: string
+  level: number
+  suite: string
+  cite: string
+  /** Route mode only. */
+  on_route?: boolean
+  stop?: boolean
+}
+export interface MapEdge {
+  from_id: string
+  to_id: string
+  relation: string
+  graph_edge: string
+  strength: string
+  suite: string
+}
+export interface MapSuiteInfo {
+  status: string
+  start: NodeCite | null
+  candidates: Candidate[]
+  via: unknown
+  nodes: number
+  pruned: { node: string; considered: number; kept: number }[]
+  warnings: string[]
+}
+export interface MapResponse {
+  query: string
+  policy: string
+  meaning: string
+  depth: number
+  breadth: number
+  suites: Record<string, MapSuiteInfo>
+  nodes: MapNode[]
+  edges: MapEdge[]
+  summary: {
+    suites_mapped: number
+    nodes: number
+    edges: number
+    crosswalk_links: number
+    confirmed_nodes: number
+  }
+  warnings: string[]
+}
+
+export interface GapSkill {
+  id: string
+  label: string
+}
+export interface PathfindRoute {
+  node_ids: string[]
+  labels: string[]
+  score: number
+}
+export interface LearningStep {
+  step: number
+  items: { label: string; stated: boolean }[]
+  /** How many more items the step holds beyond those listed. */
+  more: number
+}
+export interface PathfindSuite {
+  status: string
+  warnings: string[]
+  start: NodeCite | null
+  target: NodeCite | null
+  confidence?: number
+  gap: { essential: GapSkill[]; optional: GapSkill[]; software: GapSkill[] }
+  gap_too_large: boolean
+  routes: PathfindRoute[]
+  learning_order: LearningStep[]
+  candidates?: Candidate[]
+}
+export interface PathfindResponse {
+  start: string
+  target: string
+  meaning: string
+  suites: Record<string, PathfindSuite>
+}
+
+export interface RoadmapItem {
+  suite: string
+  id: string
+  label: string
+  kind: string
+  cite: string
+  step: number
+  reasons: string[]
+  stated_prerequisite: boolean
+  levels: { from: number | null; to: number; jump: number; importance: number } | null
+}
+export interface RoadmapStep {
+  step: number
+  name: string
+  items: RoadmapItem[]
+  more: number
+}
+export interface RoadmapResponse {
+  policy: string
+  meaning: string
+  from: NodeCite | string
+  to: NodeCite | string
+  per_step: number
+  suites: Record<string, { status: string; start: NodeCite | null; target: NodeCite | null; candidates: Candidate[]; items: number; warnings: string[] }>
+  steps: RoadmapStep[]
+  credentials: Record<string, unknown>[]
+  job_zone: unknown
+  warnings: string[]
+}
+
+/** `stated`: the taxonomy says so. `policy`: Talent Angels' own labelled rule. */
+export interface SuccessorNode {
+  id: string
+  label: string
+  kind: string
+  cite: string
+  depth: number
+  reuse_level?: string
+}
+export interface SuccessorEdge {
+  from_id: string
+  to_id: string
+  kind: 'stated' | 'policy' | string
+  reason: string
+}
+export interface SuccessorsResponse {
+  policy: string
+  meaning: string
+  x: string
+  depth: number
+  breadth: number
+  max_nodes: number
+  suites: Record<
+    string,
+    {
+      status: string
+      start: NodeCite | null
+      candidates: Candidate[]
+      warnings: string[]
+      nodes: SuccessorNode[]
+      edges: SuccessorEdge[]
+      pruned: unknown[]
+    }
+  >
+  warnings: string[]
+}
+
+export interface DiscoverResponse {
+  policy: string
+  meaning: string
+  parameters: Record<string, unknown>
+  input_notes: string[]
+  items: {
+    item: string
+    kind: string | null
+    related_to: string[]
+    /** resolved | unclear | not_found ... */
+    status: string
+    resolved_in: string[]
+    unclear_in: string[]
+    not_in_any_taxonomy: boolean
+    connected: boolean
+  }[]
+  /** Pass back as `nodes` to skip resolution on the next run. */
+  resolved: {
+    item: string
+    suite: string
+    status: string
+    id: string
+    label: string
+    kind: string
+    confidence: number
+    cite: string
+  }[]
+  summary: Record<string, unknown> & {
+    items: number
+    resolved_items: number
+    not_in_any_taxonomy: number
+    nodes: number
+    edges: number
+    links: number
+    connectors: number
+    clusters: number
+  }
+  suites: Record<string, { status: string }>
+  links: { a: string; b: string; a_id: string; b_id: string; relation: string; graph_edge: string; strength: string; suite: string }[]
+  connectors: {
+    id: string
+    label: string
+    kind: string
+    suite: string
+    cite: string
+    broad: boolean
+    tool_only: boolean
+    item_count: number
+    items: { item: string; level: number }[]
+  }[]
+  routes: { a: string; b: string; suite: string; edges: number; score: number; reasons: string[]; stops: NodeCite[]; policy?: string }[]
+  orphans: unknown[]
+  clusters: { name: string; size: number; items: string[]; connectors: string[] }[]
+  guesses: unknown[]
+  /** Per taxonomy: items that need a pick (`unclear`) or were not found. */
+  gaps: Record<string, { unclear: { item: string; candidates: Candidate[] }[]; not_found: unknown[]; status: string }>
+  nodes: { id: string; label: string; kind: string; suite: string; cite: string; items: unknown }[]
+  edges: MapEdge[]
+  warnings: string[]
+}
+
+// --- run / jobs (engine/registry.py, engine/jobs.py) ----------------------------------
+export interface RunResult {
+  status: string
+  call?: unknown
+  output: Record<string, unknown> | null
+  warnings: string[]
+  candidates: Record<string, unknown[]>
+  error: string | null
+  errors: Record<string, unknown>[]
+}
+export type JobStatus = 'running' | 'done' | 'failed' | 'cancelled' | 'interrupted' | 'not_found'
+export interface JobState {
+  id: string
+  capability: string
+  status: JobStatus
+  call: unknown
+  pid: number
+  started_at: string
+  finished_at: string | null
+  cancel_requested: boolean
+  progress: string[]
+  step: { label: string; done: number; total: number } | null
+  result: RunResult | null
+}
+
+// --- GET /v1/capabilities -------------------------------------------------------------
+export interface Capability {
+  name: string
+  title: string
+  question: string
+  deterministic: boolean
+  uses_model: boolean
+  cost: string
+  latency: string
+  long_running: boolean
+  policy: string | null
+  notes: string
+  aliases: Record<string, string>
+  examples: Record<string, unknown>[]
+  input_schema: Record<string, unknown>
+  /** Present only in the live manifest. */
+  output_schema?: Record<string, unknown>
+}
+export interface Manifest {
+  engine: string
+  version: string
+  statuses: string[]
+  capabilities: Capability[]
+  [k: string]: unknown
+}
+
+// --- shared graph shape ---------------------------------------------------------------
+export interface GraphEdge {
+  source: string
+  target: string
+  label: string
+}
