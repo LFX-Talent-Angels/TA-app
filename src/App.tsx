@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router'
 import { AppShell } from '@/components/app-shell'
 import { features } from '@/features'
@@ -8,7 +9,14 @@ import { Placeholder } from '@/pages/placeholder'
 import { Search } from '@/pages/search'
 import { Settings } from '@/pages/settings'
 
-const screens: Record<string, React.ReactNode> = { '/chat': <Chat />, '/search': <Search />, '/settings': <Settings /> }
+// The graph screens are lazy so Cytoscape stays out of the main bundle.
+const MapPage = lazy(() => import('@/pages/map').then((m) => ({ default: m.MapPage })))
+const NextPage = lazy(() => import('@/pages/next').then((m) => ({ default: m.NextPage })))
+const PathPage = lazy(() => import('@/pages/path').then((m) => ({ default: m.PathPage })))
+
+const screens: Record<string, React.ReactNode> = {
+  '/chat': <Chat />, '/search': <Search />, '/map': <MapPage />, '/next': <NextPage />, '/path': <PathPage />, '/settings': <Settings />,
+}
 
 export default function App() {
   return (
@@ -17,7 +25,7 @@ export default function App() {
         <Route element={<AppShell />}>
           <Route index element={<Home />} />
           {features.map((f) => (
-            <Route key={f.path} path={f.path} element={screens[f.path] ?? <Placeholder feature={f} />} />
+            <Route key={f.path} path={f.path} element={<Suspense fallback={<p role="status" className="text-muted-foreground">Loading{'\u2026'}</p>}>{screens[f.path] ?? <Placeholder feature={f} />}</Suspense>} />
           ))}
           <Route path="/node/:id" element={<NodePage />} />
           <Route path="*" element={<p className="text-muted-foreground">No screen lives at this address. Use the menu to pick one.</p>} />

@@ -57,9 +57,11 @@ export function AppShell() {
   return (
     <HealthProvider>
       <div className="flex min-h-svh">
-        <aside className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col gap-6 bg-sidebar py-5 md:flex">
-          <Brand />
-          <Nav />
+        <aside className="hidden w-60 shrink-0 bg-sidebar md:block">
+          <div className="sticky top-0 flex h-svh flex-col gap-6 py-5">
+            <Brand />
+            <Nav />
+          </div>
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">

@@ -202,25 +202,31 @@ export interface MapNode {
   suite: string
   cite: string
   /** Route mode only. */
-  on_route?: boolean
-  stop?: boolean
+  on_route?: boolean | null
+  /** Route mode only: the 1-based stop number on the route. */
+  stop?: number | null
+  confirmed_by?: string[] | null
 }
 export interface MapEdge {
   from_id: string
   to_id: string
   relation: string
   graph_edge: string
-  strength: string
-  suite: string
+  strength: string | null
+  suite: string | null
+  source?: string | null
 }
 export interface MapSuiteInfo {
+  /** mapped | ambiguous | not_found | not_searched | via_crosswalk | no_route | error */
   status: string
-  start: NodeCite | null
+  start: { id: string; label: string } | null
   candidates: Candidate[]
-  via: unknown
+  via: string | null
   nodes: number
   pruned: { node: string; considered: number; kept: number }[]
   warnings: string[]
+  route?: { node_ids: string[]; score: number; reasons: string[] } | null
+  side?: string | null
 }
 export interface MapResponse {
   query: string
@@ -248,7 +254,7 @@ export interface GapSkill {
 export interface PathfindRoute {
   node_ids: string[]
   labels: string[]
-  score: number
+  score: number | null
 }
 export interface LearningStep {
   step: number
@@ -257,16 +263,19 @@ export interface LearningStep {
   more: number
 }
 export interface PathfindSuite {
+  /** ok | ambiguous | not_found | same_start_and_target | error:<Type> */
   status: string
   warnings: string[]
-  start: NodeCite | null
-  target: NodeCite | null
-  confidence?: number
-  gap: { essential: GapSkill[]; optional: GapSkill[]; software: GapSkill[] }
-  gap_too_large: boolean
-  routes: PathfindRoute[]
-  learning_order: LearningStep[]
-  candidates?: Candidate[]
+  /** Ambiguous only: which side (from | to) the candidates are for. */
+  side?: string | null
+  candidates?: GapSkill[] | null
+  start?: GapSkill | null
+  target?: GapSkill | null
+  confidence?: number | null
+  gap?: { essential: GapSkill[]; optional: GapSkill[]; software: GapSkill[] } | null
+  gap_too_large?: boolean | null
+  routes?: PathfindRoute[] | null
+  learning_order?: LearningStep[] | null
 }
 export interface PathfindResponse {
   start: string
@@ -292,16 +301,47 @@ export interface RoadmapStep {
   items: RoadmapItem[]
   more: number
 }
+export interface SideCandidate {
+  /** from | to | start */
+  side: string
+  id: string
+  label: string
+  kind: string
+}
+export interface Credentials {
+  suite: string
+  id: string
+  label: string
+  kind: string
+  cite: string
+  entry_education?: unknown
+  work_experience?: unknown
+  job_training?: unknown
+}
+export interface ZoneRef extends NodeCite {
+  zone: number | null
+}
 export interface RoadmapResponse {
   policy: string
   meaning: string
-  from: NodeCite | string
-  to: NodeCite | string
+  from: string
+  to: string
   per_step: number
-  suites: Record<string, { status: string; start: NodeCite | null; target: NodeCite | null; candidates: Candidate[]; items: number; warnings: string[] }>
+  suites: Record<
+    string,
+    {
+      /** ok | ambiguous | not_found | no_order_data | error:<Type> */
+      status: string
+      start: NodeCite | null
+      target: NodeCite | null
+      candidates: SideCandidate[]
+      items: number
+      warnings: string[]
+    }
+  >
   steps: RoadmapStep[]
-  credentials: Record<string, unknown>[]
-  job_zone: unknown
+  credentials: Credentials[]
+  job_zone: { from: ZoneRef | null; to: ZoneRef | null } | null
   warnings: string[]
 }
 
@@ -312,12 +352,12 @@ export interface SuccessorNode {
   kind: string
   cite: string
   depth: number
-  reuse_level?: string
+  reuse_level?: string | null
 }
 export interface SuccessorEdge {
   from_id: string
   to_id: string
-  kind: 'stated' | 'policy' | string
+  kind: 'stated' | 'policy'
   reason: string
 }
 export interface SuccessorsResponse {
@@ -331,12 +371,12 @@ export interface SuccessorsResponse {
     string,
     {
       status: string
-      start: NodeCite | null
-      candidates: Candidate[]
+      start: { id: string; label: string } | null
+      candidates: SideCandidate[]
       warnings: string[]
-      nodes: SuccessorNode[]
-      edges: SuccessorEdge[]
-      pruned: unknown[]
+      nodes?: SuccessorNode[] | null
+      edges?: SuccessorEdge[] | null
+      pruned?: unknown[] | null
     }
   >
   warnings: string[]
@@ -459,4 +499,8 @@ export interface GraphEdge {
   source: string
   target: string
   label: string
+  /** Map edges only: essential | optional | null. */
+  strength?: string | null
+  /** Successors edges only, e.g. "esco:essential-for". */
+  reason?: string
 }

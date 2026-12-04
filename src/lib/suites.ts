@@ -13,3 +13,13 @@ export function warningLabel(w: string): string {
 }
 
 export const nodeHref = (id: string) => `/node/${encodeURIComponent(id)}`
+
+/** Readable text for a per-suite status from map, successors, pathfind or roadmap. */
+export function statusLabel(status: string): string {
+  const s: Record<string, string> = {
+    mapped: 'Mapped', ok: 'Found', ambiguous: 'Several matches', not_found: 'No match', not_searched: 'Not searched',
+    via_crosswalk: 'Mapped via another taxonomy', no_route: 'No route found', no_order_data: 'No order data',
+    same_start_and_target: 'Same start and target',
+  }
+  return s[status] ?? (status.startsWith('error') ? 'Error' : status.replaceAll('_', ' '))
+}
