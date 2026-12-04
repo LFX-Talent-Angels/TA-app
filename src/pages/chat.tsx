@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import ReactMarkdown from 'react-markdown'
-import { useSearchParams } from 'react-router'
-import { ArrowRight, Loader2, Plus, RotateCw, Send, Square, Trash2 } from 'lucide-react'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
+import { ArrowRight, Banknote, GitFork, Route, RotateCw, Search, Send, Square, Waypoints } from 'lucide-react'
 import { api } from '@/api/client'
 import type { ChatResponse, CommandInfo } from '@/api/types'
 import { ChatOutput } from '@/components/chat-output'
@@ -10,10 +10,8 @@ import { ModelDialog } from '@/components/model-settings'
 import { SuiteResults } from '@/components/suite-results'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { useProfiles } from '@/components/profile-gate'
-import { ThreadList } from '@/components/thread-list'
+import { useWorkspace } from '@/components/workspace'
 import { useHealth } from '@/hooks/use-health'
 import { suiteLabel } from '@/lib/suites'
 
@@ -29,10 +27,20 @@ interface Turn {
 }
 
 const EXAMPLES = [
-  'chef',
-  'compare web developer and software developer in ESCO',
-  'what is the pay and outlook for software developers in BLS?',
-  'path from nurse to midwife in ESCO',
+  { icon: Search, title: 'chef', text: 'chef', blurb: 'One name, all five taxonomies, and a card with the published facts.' },
+  { icon: ArrowRight, title: 'Compare two roles', text: 'compare web developer and software developer in ESCO', blurb: 'See how two occupations differ in one taxonomy.' },
+  { icon: Banknote, title: 'Pay and outlook', text: 'what is the pay and outlook for software developers in BLS?', blurb: 'Median wage, projected growth and openings, with the source.' },
+  { icon: Route, title: 'From one job to another', text: 'path from nurse to midwife in ESCO', blurb: 'The skill gap, the routes between them and a learning order.' },
+  { icon: Waypoints, title: 'Map a skill', text: '/map object-oriented programming', blurb: 'What surrounds it in the graph, node by node.' },
+  { icon: GitFork, title: 'What comes next', text: '/successors marketing principles', blurb: 'What a skill leads to, with the taxonomy’s word kept apart from ours.' },
+]
+
+const CHIPS = [
+  { label: 'Map', template: '/map ' },
+  { label: 'Path', template: 'path from ' },
+  { label: 'What comes next', template: '/successors ' },
+  { label: 'Market list', template: '/discover ' },
+  { label: 'Tag', template: '/tag ' },
 ]
 
 function Pending() {
@@ -42,10 +50,12 @@ function Pending() {
     return () => clearInterval(t)
   }, [])
   return (
-    <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-      <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />
-      Working{secs >= 4 ? `. Still going (${secs} s); some commands take a while` : '…'}
-    </p>
+    <div className="space-y-2">
+      <div className="shimmer" aria-hidden />
+      <p role="status" className="text-sm text-muted-foreground">
+        Working{secs >= 4 ? `. Still going (${secs} s); some commands take a while` : '…'}
+      </p>
+    </div>
   )
 }
 
@@ -107,40 +117,96 @@ function Answer({ turn, onPick, onSend, busy, last }: { turn: Turn; onPick: (c: 
   )
 }
 
-function ChatView({ onTurn }: { onTurn: () => void }) {
-  const [params, setParams] = useSearchParams()
-  const session = params.get('session')
+function Landing({ onPick }: { onPick: (text: string) => void }) {
+  return (
+    <section aria-labelledby="promise" className="space-y-6">
+      <div className="space-y-2">
+        <h1 id="promise" className="text-balance text-3xl font-semibold md:text-4xl">Ask about any job or skill. Every answer cites its source.</h1>
+        <p className="text-muted-foreground">Type <kbd className="rounded border bg-muted px-1.5 text-xs">/</kbd> for commands, or start with one of these.</p>
+      </div>
+      <ul aria-label="Examples" className="grid gap-2 sm:grid-cols-2">
+        {EXAMPLES.map((e) => (
+          <li key={e.text}>
+            <button
+              type="button"
+              onClick={() => onPick(e.text)}
+              className="flex h-full w-full flex-col items-start gap-1 rounded-lg border bg-card p-3 text-left hover:border-primary/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            >
+              <span className="flex items-center gap-2 text-xs text-muted-foreground"><e.icon className="size-4 text-primary" aria-hidden />{e.title}</span>
+              <span className="text-sm">{e.text}</span>
+              <span className="text-xs text-muted-foreground">{e.blurb}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function ChatView({ sessionId, initialDraft }: { sessionId: string | null; initialDraft: string }) {
+  const navigate = useNavigate()
+  const { refreshThreads, newChatVersion } = useWorkspace()
   const [turns, setTurns] = useState<Turn[]>([])
-  const [draft, setDraft] = useState(params.get('q') ?? '')
-  const [confirmErase, setConfirmErase] = useState(false)
-  const [eraseError, setEraseError] = useState<string | null>(null)
+  const [draft, setDraft] = useState(initialDraft)
+  const [loadingTurns, setLoadingTurns] = useState(false)
   const [dialog, setDialog] = useState<'login' | 'model_pick' | null>(null)
   const [cmds, setCmds] = useState<CommandInfo[]>([])
   const [active, setActive] = useState(0)
   const [dismissed, setDismissed] = useState(false)
   const nextId = useRef(1)
   const endRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
   const cmdsLoaded = useRef(false)
+  /** The conversation whose turns are on screen. null means a new chat. */
+  const shownFor = useRef<string | null>(null)
+  const prefilled = useRef(initialDraft)
+  const lastNewChat = useRef(newChatVersion)
+  const activeSession = useRef<string | null>(sessionId)
   const busy = turns.some((t) => t.status === 'pending')
 
-  // Reopen an existing session: load its turns once.
+  // The URL decides which conversation is on screen.
   useEffect(() => {
-    if (!session) return
+    activeSession.current = sessionId
+    if (shownFor.current === sessionId) return
+    shownFor.current = sessionId
+    if (sessionId === null) {
+      setTurns([])
+      return
+    }
     let live = true
-    api.chatTurns(session).then(
+    setLoadingTurns(true)
+    api.chatTurns(sessionId).then(
       (log) => {
         if (!live) return
         // Every turn, slash commands included, with its full reply so results draw again.
-        setTurns((cur) => (cur.length ? cur : log.map((t) => ({ id: nextId.current++, question: t.text, shown: t.text, status: 'done', response: t.response }))))
+        setTurns(log.map((t) => ({ id: nextId.current++, question: t.text, shown: t.text, status: 'done' as const, response: t.response })))
+        setLoadingTurns(false)
       },
       (e: unknown) => {
-        if (live) setTurns((cur) => (cur.length ? cur : [{ id: nextId.current++, question: '', shown: 'Reopen conversation', status: 'error', error: e instanceof Error ? e.message : 'Could not load the conversation.' }]))
+        if (!live) return
+        setTurns([{ id: nextId.current++, question: '', shown: 'Reopen conversation', status: 'error', error: e instanceof Error ? e.message : 'Could not load the conversation.' }])
+        setLoadingTurns(false)
       },
     )
     return () => { live = false }
-    // Only on first mount: later session changes come from this page itself.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [sessionId])
+
+  // A redirect or a link can bring a prefill with it; only a new chat takes it.
+  useEffect(() => {
+    if (initialDraft === prefilled.current) return
+    prefilled.current = initialDraft
+    if (sessionId === null) setDraft(initialDraft)
+  }, [initialDraft, sessionId])
+
+  // New chat while already on an empty conversation clears the composer.
+  useEffect(() => {
+    if (lastNewChat.current === newChatVersion) return
+    lastNewChat.current = newChatVersion
+    shownFor.current = null
+    prefilled.current = ''
+    setTurns([])
+    setDraft('')
+  }, [newChatVersion])
 
   // The slash-command list, fetched the first time a line starts with "/".
   useEffect(() => {
@@ -163,15 +229,23 @@ function ChatView({ onTurn }: { onTurn: () => void }) {
     setTurns((cur) => [...cur, { id, question, shown, status: 'pending' }])
     try {
       // A conversation exists before its first turn, so Stop has something to stop.
-      let sid = session
+      let sid = activeSession.current
       if (!sid) {
         sid = (await api.createSession()).session_id
-        setParams({ session: sid }, { replace: true })
+        activeSession.current = sid
+        // The route change must not reload the turns we are about to draw.
+        shownFor.current = sid
+        void navigate(`/c/${encodeURIComponent(sid)}`, { replace: true })
       }
       const response = await api.chat({ text: question, session_id: sid })
-      if (response.session_id !== sid) setParams({ session: response.session_id }, { replace: true })
+      if (response.session_id !== sid) {
+        sid = response.session_id
+        activeSession.current = sid
+        shownFor.current = sid
+        void navigate(`/c/${encodeURIComponent(sid)}`, { replace: true })
+      }
       patch(id, { status: 'done', response })
-      onTurn()
+      refreshThreads()
       if (response.request) setDialog(response.request)
     } catch (e) {
       patch(id, { status: 'error', error: e instanceof Error ? e.message : 'Something went wrong.' })
@@ -179,7 +253,8 @@ function ChatView({ onTurn }: { onTurn: () => void }) {
   }
 
   function stop() {
-    if (session) void api.cancelChat(session).catch(() => undefined)
+    const sid = activeSession.current
+    if (sid) void api.cancelChat(sid).catch(() => undefined)
   }
 
   // Esc stops a running turn, like in the terminal.
@@ -196,6 +271,13 @@ function ChatView({ onTurn }: { onTurn: () => void }) {
     if (!q || busy) return
     setDraft('')
     void send(q)
+  }
+
+  function prefill(text: string) {
+    setDraft(text)
+    setActive(0)
+    setDismissed(false)
+    inputRef.current?.focus()
   }
 
   function complete(c: CommandInfo) {
@@ -223,55 +305,16 @@ function ChatView({ onTurn }: { onTurn: () => void }) {
     void send(t.question, t.shown)
   }
 
-  function reset() {
-    setTurns([])
-    setParams({}, { replace: true })
-  }
-
-  async function erase() {
-    if (!session) return
-    try {
-      await api.eraseSession(session)
-      setEraseError(null)
-      setConfirmErase(false)
-      reset()
-      onTurn()
-    } catch (e) {
-      setEraseError(e instanceof Error ? e.message : 'Could not erase the conversation.')
-    }
-  }
+  const empty = turns.length === 0 && !loadingTurns
 
   return (
-    <div className="flex min-h-[calc(100svh-9rem)] flex-col">
-      <header className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-3xl font-semibold">Chat</h1>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={reset} disabled={busy || (!turns.length && !session)}>
-            <Plus aria-hidden /> New conversation
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => setConfirmErase(true)} disabled={!session || busy}>
-            <Trash2 aria-hidden /> Erase
-          </Button>
-        </div>
-      </header>
-
-      <div className="mt-6 flex-1 space-y-6" role="log" aria-live="polite" aria-label="Conversation">
-        {turns.length === 0 && (
-          <div className="max-w-xl">
-            <p className="text-muted-foreground">Ask about a job or skill, or type / for commands. Answers cite the taxonomy nodes they come from.</p>
-            <ul className="mt-4 flex flex-wrap gap-2" aria-label="Example questions">
-              {EXAMPLES.map((ex) => (
-                <li key={ex}>
-                  <Button variant="outline" size="sm" className="h-auto whitespace-normal py-1.5 text-left" onClick={() => void send(ex)}>
-                    {ex}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+    <div className="flex flex-1 flex-col">
+      <div role="log" aria-live="polite" aria-label="Conversation" className="flex-1 space-y-6">
+        {loadingTurns && <p role="status" className="text-sm text-muted-foreground">Loading the conversation{'…'}</p>}
+        {empty && sessionId === null && <Landing onPick={prefill} />}
+        {empty && sessionId !== null && <p className="text-muted-foreground">This conversation is empty. Ask something below.</p>}
         {turns.map((t, i) => (
-          <div key={t.id} className="space-y-2">
+          <div key={t.id} className="msg-in space-y-2">
             <p className="ml-auto w-fit max-w-[85%] rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground">{t.shown}</p>
             {t.status === 'pending' && <Pending />}
             {t.status === 'error' && (
@@ -298,88 +341,73 @@ function ChatView({ onTurn }: { onTurn: () => void }) {
         <div ref={endRef} />
       </div>
 
-      <form onSubmit={submit} className="sticky bottom-0 mt-6 bg-background/95 py-3 backdrop-blur">
-        <div className="relative flex gap-2">
-          {popupOpen && (
-            <ul id="slash-list" role="listbox" aria-label="Commands" className="absolute bottom-full left-0 mb-2 max-h-72 w-full max-w-xl overflow-auto rounded-lg border bg-popover p-1 shadow-md">
-              {matches.map((c, i) => (
-                <li
-                  key={c.name}
-                  id={`slash-${c.name}`}
-                  role="option"
-                  aria-selected={i === active}
-                  onMouseDown={(e) => { e.preventDefault(); complete(c) }}
-                  className={`cursor-pointer rounded-md px-3 py-1.5 text-sm ${i === active ? 'bg-accent' : ''}`}
-                >
-                  <span className="font-medium">/{c.name}</span> <span className="text-muted-foreground">{c.args}</span>
-                  <span className="block text-xs text-muted-foreground">{c.description}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-          <label htmlFor="ask" className="sr-only">Ask a question, or type / for commands</label>
-          <Input
-            id="ask"
-            role="combobox"
-            aria-expanded={popupOpen}
-            aria-controls="slash-list"
-            aria-autocomplete="list"
-            aria-activedescendant={popupOpen && matches[active] ? `slash-${matches[active].name}` : undefined}
-            value={draft}
-            onChange={(e) => { setDraft(e.target.value); setActive(0); setDismissed(false) }}
-            onKeyDown={keys}
-            placeholder="Ask about a job or skill, or type / for commands…"
-            autoComplete="off"
-            spellCheck={false}
-            maxLength={1000}
-          />
-          {busy ? (
-            <Button type="button" variant="outline" onClick={stop}>
-              <Square aria-hidden /> Stop
-            </Button>
-          ) : (
-            <Button type="submit" disabled={!draft.trim()}>
-              <Send aria-hidden /> Ask
-            </Button>
-          )}
+      <form onSubmit={submit} className="sticky bottom-0 z-10 -mx-5 mt-6 border-t bg-background/95 px-5 py-3 backdrop-blur">
+        <div className="space-y-2">
+          <ul aria-label="Command templates" className="flex flex-wrap gap-1.5">
+            {CHIPS.map((c) => (
+              <li key={c.label}>
+                <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => prefill(c.template)}>{c.label}</Button>
+              </li>
+            ))}
+          </ul>
+          <div className="relative flex gap-2">
+            {popupOpen && (
+              <ul id="slash-list" role="listbox" aria-label="Commands" className="absolute bottom-full left-0 mb-2 max-h-72 w-full max-w-xl overflow-auto rounded-lg border bg-popover p-1 shadow-md">
+                {matches.map((c, i) => (
+                  <li
+                    key={c.name}
+                    id={`slash-${c.name}`}
+                    role="option"
+                    aria-selected={i === active}
+                    onMouseDown={(e) => { e.preventDefault(); complete(c) }}
+                    className={`cursor-pointer rounded-md px-3 py-1.5 text-sm ${i === active ? 'bg-accent' : ''}`}
+                  >
+                    <span className="font-medium">/{c.name}</span> <span className="text-muted-foreground">{c.args}</span>
+                    <span className="block text-xs text-muted-foreground">{c.description}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <label htmlFor="ask" className="sr-only">Ask a question, or type / for commands</label>
+            <Input
+              id="ask"
+              ref={inputRef}
+              role="combobox"
+              aria-expanded={popupOpen}
+              aria-controls="slash-list"
+              aria-autocomplete="list"
+              aria-activedescendant={popupOpen && matches[active] ? `slash-${matches[active].name}` : undefined}
+              value={draft}
+              onChange={(e) => { setDraft(e.target.value); setActive(0); setDismissed(false) }}
+              onKeyDown={keys}
+              placeholder="Ask about a job or skill, or type / for commands…"
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={1000}
+            />
+            {busy ? (
+              <Button type="button" variant="outline" onClick={stop}>
+                <Square aria-hidden /> Stop
+              </Button>
+            ) : (
+              <Button type="submit" disabled={!draft.trim()}>
+                <Send aria-hidden /> Ask
+              </Button>
+            )}
+          </div>
+          {current && <p className="text-xs text-muted-foreground" data-testid="slash-hint"><code>/{current.name} {current.args}</code> {'—'} {current.description}</p>}
         </div>
-        {current && <p className="mt-1.5 text-xs text-muted-foreground" data-testid="slash-hint"><code>/{current.name} {current.args}</code> {'—'} {current.description}</p>}
       </form>
 
       <ModelDialog open={dialog !== null} onOpenChange={(o) => !o && setDialog(null)} title={dialog === 'model_pick' ? 'Pick a model' : 'Connect a model'} />
-
-      <Dialog open={confirmErase} onOpenChange={setConfirmErase}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Erase this conversation?</DialogTitle>
-            <DialogDescription>Its messages and saved files are deleted from the server. This cannot be undone.</DialogDescription>
-          </DialogHeader>
-          {eraseError && <p role="alert" className="text-sm text-destructive">{eraseError}</p>}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirmErase(false)}>Keep it</Button>
-            <Button variant="destructive" onClick={() => void erase()}>Erase conversation</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   )
 }
 
+/** `/` is a new chat; `/c/:sessionId` is an existing one. One route, so a first turn does not remount it. */
 export function Chat() {
-  const { mode } = useProfiles()
-  const [params, setParams] = useSearchParams()
-  const [openKey, setOpenKey] = useState(0)
-  const [refresh, setRefresh] = useState(0)
-  if (mode !== 'local') return <ChatView onTurn={() => undefined} />
-  // Opening another conversation restarts the view, which loads that conversation's turns.
-  const open = (id: string | null) => {
-    setParams(id ? { session: id } : {}, { replace: true })
-    setOpenKey((k) => k + 1)
-  }
-  return (
-    <div className="grid gap-6 lg:grid-cols-[14rem_1fr]">
-      <ThreadList current={params.get('session')} refresh={refresh} onOpen={open} />
-      <ChatView key={openKey} onTurn={() => setRefresh((r) => r + 1)} />
-    </div>
-  )
+  const { pathname } = useLocation()
+  const [params] = useSearchParams()
+  const match = /^\/c\/([^/]+)\/?$/.exec(pathname)
+  return <ChatView sessionId={match ? decodeURIComponent(match[1]) : null} initialDraft={params.get('q') ?? ''} />
 }

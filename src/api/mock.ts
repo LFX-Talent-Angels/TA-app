@@ -138,6 +138,13 @@ const threads: Record<string, SessionInfo[]> = {
   bo: [{ id: 'bo-1', title: 'what is the pay for midwives in BLS?', updated_at: '2026-12-03T10:00:00Z' }],
 }
 
+// Recorded conversation turns, so `/c/:id` and the rail can be exercised in sample data.
+const TURNS: Record<string, string[]> = {
+  'ana-1': ['compare web developer and software developer in ESCO'],
+  'ana-2': ['path from data analyst to data scientist'],
+  'bo-1': ['what is the pay for midwives in BLS?'],
+}
+
 function profileRoutes(method: string, path: string, body: unknown): unknown {
   if (!mockProfiles()) throw new ApiError(404, 'Profiles need TA_AUTH_MODE=local on the server.')
   const me = getProfile() ?? ''
@@ -213,9 +220,17 @@ export async function mockResponse(method: string, path: string, body?: unknown)
     if (known) Object.assign(rerooted.nodes[0], { label: known.pref_label, kind: known.kind, suite: known.suite })
     return rerooted
   }
-  if (key === 'POST /v1/chat') return chatReply((body as ChatRequest).text)
+  if (key === 'POST /v1/chat') {
+    const req = body as ChatRequest
+    const reply = await chatReply(req.text)
+    return { ...reply, session_id: req.session_id ?? MOCK_SESSION }
+  }
   if (key === 'GET /v1/chat/commands') return fx('chat-commands')
-  if (method === 'GET' && /^\/v1\/chat\/[^/]+\/turns$/.test(path)) return []
+  if (method === 'GET' && /^\/v1\/chat\/[^/]+\/turns$/.test(path)) {
+    const id = decodeURIComponent(path.split('/')[3])
+    const texts = TURNS[id] ?? []
+    return Promise.all(texts.map(async (text) => ({ text, response: await chatReply(text) })))
+  }
   if (method === 'POST' && /^\/v1\/chat\/[^/]+\/cancel$/.test(path)) return { cancelled: false }
   if (key === 'GET /v1/settings/llm') return llmSettings()
   if (key === 'POST /v1/settings/llm/test') return { ok: true, message: 'the model answered (sample data)' }

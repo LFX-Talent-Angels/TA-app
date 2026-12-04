@@ -25,7 +25,7 @@ test('profile picker, a memory per profile, forget a fact, and a thread list per
   await expect(page.getByText('nurse assistant')).toBeVisible()
   await expect(page.getByText('data analyst')).toHaveCount(0)
 
-  await page.goto('/chat')
+  await page.goto('/')
   const threads = page.getByRole('navigation', { name: 'Your conversations' })
   await expect(threads.getByRole('button', { name: /^what is the pay for midwives/ })).toBeVisible()
   await expect(threads.getByRole('button', { name: /compare web developer/ })).toHaveCount(0)
@@ -52,6 +52,9 @@ test('add a profile, and erase everything needs the typed id', async ({ page }) 
 test('without profiles on the server the app opens straight away', async ({ page }) => {
   await page.addInitScript(() => localStorage.removeItem('ta.mockProfiles'))
   await page.goto('/')
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Find your way')
-  await expect(page.getByRole('button', { name: /Profile menu/ })).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Ask about any job or skill')
+  // Without profiles the rail still has a menu, it just has no memory or switch entries.
+  await page.getByRole('button', { name: 'Menu' }).click()
+  await expect(page.getByRole('menuitem', { name: 'Taxonomies' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Your memory' })).toHaveCount(0)
 })

@@ -4,12 +4,13 @@ import { ArrowRight, Loader2 } from 'lucide-react'
 import { api } from '@/api/client'
 import type { PathfindSuite, RoadmapResponse } from '@/api/types'
 import { DisambiguationPicker } from '@/components/disambiguation-picker'
-import { ALL_SUITES, SuiteCheckboxes, suitesParam } from '@/components/suite-checkboxes'
+import { ScopeControl } from '@/components/scope-control'
 import { TabList } from '@/components/tab-list'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAsync } from '@/hooks/use-async'
+import { suitesParam, useScope } from '@/lib/scope'
 import { explainReasons } from '@/lib/reasons'
 import { nodeHref, statusLabel, suiteLabel } from '@/lib/suites'
 
@@ -30,7 +31,7 @@ function PathForm({ q, onRun }: { q: Query; onRun: (q: Query) => void }) {
           <Input id="path-to" value={v.to} onChange={(e) => setV({ ...v, to: e.target.value })} placeholder="the job you want, or a node id…" autoComplete="off" />
         </div>
       </div>
-      <SuiteCheckboxes value={v.suites} onChange={(suites) => setV({ ...v, suites })} />
+      <ScopeControl value={v.suites} onChange={(suites) => setV({ ...v, suites })} />
       <Button type="submit" disabled={!ok}>Find the path</Button>
     </form>
   )
@@ -200,7 +201,8 @@ function SuitePath({ suite, p, rm, rmLoading, rmError, setSide }: { suite: strin
 
 export function PathPage() {
   const [params, setParams] = useSearchParams()
-  const q: Query = { from: params.get('from') ?? '', to: params.get('to') ?? '', suites: params.get('suites')?.split(',').filter(Boolean) ?? ALL_SUITES }
+  const scope = useScope()
+  const q: Query = { from: params.get('from') ?? '', to: params.get('to') ?? '', suites: params.get('suites')?.split(',').filter(Boolean) ?? scope }
   const req = q.from && q.to ? { from: q.from, to: q.to, suites: suitesParam(q.suites) } : null
   const reqKey = JSON.stringify(req)
   const path = useAsync((s) => (req ? api.pathfind(req, s) : Promise.resolve(null)), reqKey)

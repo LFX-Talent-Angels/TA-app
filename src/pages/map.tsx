@@ -7,12 +7,13 @@ import { KindLegend } from '@/components/kind-legend'
 import { GraphList } from '@/components/graph-list'
 import { GraphView } from '@/components/graph-view'
 import { NodePanel } from '@/components/node-panel'
-import { ALL_SUITES, SuiteCheckboxes, suitesParam } from '@/components/suite-checkboxes'
+import { ScopeControl } from '@/components/scope-control'
 import { SuiteStatus } from '@/components/suite-status'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { useAsync } from '@/hooks/use-async'
+import { suitesParam, useScope } from '@/lib/scope'
 import { fromMap, mergeGraph, type Graph } from '@/lib/graph'
 
 const BIG = 150
@@ -64,7 +65,7 @@ function MapForm({ q, onRun }: { q: Query; onRun: (q: Query) => void }) {
           <Input id="map-breadth" type="number" min={1} max={10} value={v.breadth} onChange={(e) => set({ breadth: num(e.target.value, 4, 1, 10) })} />
         </div>
       </div>
-      <SuiteCheckboxes value={v.suites} onChange={(suites) => set({ suites })} />
+      <ScopeControl value={v.suites} onChange={(suites) => set({ suites })} />
       <Button type="submit" disabled={!ready}>Show map</Button>
     </form>
   )
@@ -72,6 +73,7 @@ function MapForm({ q, onRun }: { q: Query; onRun: (q: Query) => void }) {
 
 export function MapPage() {
   const [params, setParams] = useSearchParams()
+  const scope = useScope()
   const q: Query = {
     route: params.has('route_from') || params.has('route_to'),
     start: params.get('start') ?? '',
@@ -79,7 +81,7 @@ export function MapPage() {
     to: params.get('route_to') ?? '',
     depth: num(params.get('depth'), 2, 1, 4),
     breadth: num(params.get('breadth'), 4, 1, 10),
-    suites: params.get('suites')?.split(',').filter(Boolean) ?? ALL_SUITES,
+    suites: params.get('suites')?.split(',').filter(Boolean) ?? scope,
   }
   const req: MapRequest | null = q.route
     ? q.from && q.to ? { route_from: q.from, route_to: q.to, depth: q.depth, breadth: q.breadth, suites: suitesParam(q.suites) } : null

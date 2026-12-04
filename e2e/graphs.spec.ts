@@ -1,5 +1,10 @@
 import { expect, test } from '@playwright/test'
 
+// Phase 1 removed Map, What comes next and Path from navigation: their old links now land in a
+// new chat with the equivalent command typed. The page components stay for phase 2, so these
+// tests stay here, skipped, instead of being deleted.
+test.skip(true, 'Map, What comes next and Path are not routed until phase 2.')
+
 const shots = process.env.SHOTS_DIR
 
 test('Map draws a canvas, and Expand adds nodes', async ({ page }) => {

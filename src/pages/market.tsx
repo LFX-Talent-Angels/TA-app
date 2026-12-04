@@ -9,11 +9,12 @@ import { GraphView } from '@/components/graph-view'
 import { KindLegend } from '@/components/kind-legend'
 import { NodePanel } from '@/components/node-panel'
 import { TabList } from '@/components/tab-list'
-import { ALL_SUITES, SuiteCheckboxes, suitesParam } from '@/components/suite-checkboxes'
+import { ScopeControl } from '@/components/scope-control'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAsync } from '@/hooks/use-async'
+import { suitesParam, useScope } from '@/lib/scope'
 import { fromDiscover } from '@/lib/graph'
 import { buildPicks, download, EXAMPLE_ITEMS, MAX_ITEMS, parseItems, summaryDelta, toCsv } from '@/lib/market'
 import { nodeHref, statusLabel, suiteLabel } from '@/lib/suites'
@@ -280,7 +281,8 @@ export function MarketPage() {
   const [text, setText] = useState(params.get('example') ? EXAMPLE_ITEMS.join('\n') : (params.get('items') ?? ''))
   const [depth, setDepth] = useState(2)
   const [breadth, setBreadth] = useState(4)
-  const [suites, setSuites] = useState(ALL_SUITES)
+  const scope = useScope()
+  const [suites, setSuites] = useState<string[]>(scope)
   const [run, setRun] = useState<Run | null>(null)
   const [runId, setRunId] = useState(0)
   const [chosen, setChosen] = useState<Pick[]>([])
@@ -362,7 +364,7 @@ export function MarketPage() {
             <p id="mk-breadth-h" className="mt-1 text-xs text-muted-foreground">Wider finds more in between, and takes longer.</p>
           </div>
         </div>
-        <SuiteCheckboxes value={suites} onChange={setSuites} />
+        <ScopeControl value={suites} onChange={setSuites} />
         <Button type="submit" disabled={!items.length || items.length > MAX_ITEMS || (res.loading && !!run)}>Map my list</Button>
       </form>
 

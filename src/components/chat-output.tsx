@@ -8,8 +8,6 @@ import { Badge } from '@/components/ui/badge'
 import { fromMap, fromSuccessors, type Graph } from '@/lib/graph'
 import { nodeHref, suiteLabel } from '@/lib/suites'
 
-const open = 'text-sm font-medium underline underline-offset-2'
-
 function Graphic({ graph, layout, label, children }: { graph: Graph; layout: 'concentric' | 'breadthfirst'; label: string; children: React.ReactNode }) {
   const [sel, setSel] = useState<string | null>(null)
   const node = graph.nodes.find((n) => n.id === sel) ?? null
@@ -31,7 +29,7 @@ function MapOut({ d }: { d: MapResponse }) {
   const route = d.nodes.some((n) => n.on_route)
   return (
     <Graphic graph={graph} layout="concentric" label="Map">
-      {!route && <Link to={`/map?start=${encodeURIComponent(d.query)}`} className={open}>Open in Map</Link>}
+      {route ? null : <span className="text-xs text-muted-foreground">Everything the map found is drawn here.</span>}
     </Graphic>
   )
 }
@@ -40,7 +38,7 @@ function SuccessorsOut({ d }: { d: SuccessorsResponse }) {
   const graph = useMemo(() => fromSuccessors(d), [d])
   return (
     <Graphic graph={graph} layout="breadthfirst" label="What comes next">
-      <Link to={`/next?skill=${encodeURIComponent(d.x)}`} className={open}>Open in What comes next</Link>
+      <span className="text-xs text-muted-foreground">Drawn here, from the taxonomy.</span>
     </Graphic>
   )
 }
@@ -64,7 +62,7 @@ function RoadmapOut({ d }: { d: RoadmapResponse }) {
           </li>
         ))}
       </ol>
-      <Link to={`/path?from=${encodeURIComponent(String(d.from))}&to=${encodeURIComponent(String(d.to))}`} className={open}>Open in Path</Link>
+      <p className="text-xs text-muted-foreground">The order is the route from {String(d.from)} to {String(d.to)}.</p>
     </div>
   )
 }
@@ -83,7 +81,7 @@ function DiscoverOut({ d }: { d: DiscoverResponse }) {
           <li key={c.id}><Link to={nodeHref(c.id)} className="font-medium hover:underline">{c.label}</Link> <span className="text-xs text-muted-foreground">{suiteLabel(c.suite)} {'·'} {c.item_count} items</span></li>
         ))}
       </ol>
-      <Link to={`/market?items=${encodeURIComponent(items)}`} className={open}>Open in Market list</Link>
+      <p className="text-xs text-muted-foreground">The list was mapped here: {items.length} items in total.</p>
     </div>
   )
 }

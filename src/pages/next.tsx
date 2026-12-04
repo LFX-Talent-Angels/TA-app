@@ -6,11 +6,12 @@ import { KindLegend } from '@/components/kind-legend'
 import { GraphList } from '@/components/graph-list'
 import { GraphView } from '@/components/graph-view'
 import { NodePanel } from '@/components/node-panel'
-import { ALL_SUITES, SuiteCheckboxes, suitesParam } from '@/components/suite-checkboxes'
+import { ScopeControl } from '@/components/scope-control'
 import { SuiteStatus } from '@/components/suite-status'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAsync } from '@/hooks/use-async'
+import { suitesParam, useScope } from '@/lib/scope'
 import { fromSuccessors } from '@/lib/graph'
 
 interface Query { skill: string; depth: number; suites: string[] }
@@ -29,7 +30,7 @@ function NextForm({ q, onRun }: { q: Query; onRun: (q: Query) => void }) {
           <Input id="next-depth" type="number" min={1} max={4} value={v.depth} onChange={(e) => setV({ ...v, depth: Math.min(4, Math.max(1, Number(e.target.value) || 2)) })} />
         </div>
       </div>
-      <SuiteCheckboxes value={v.suites} onChange={(suites) => setV({ ...v, suites })} />
+      <ScopeControl value={v.suites} onChange={(suites) => setV({ ...v, suites })} />
       <Button type="submit" disabled={!v.skill.trim()}>Show what comes next</Button>
     </form>
   )
@@ -53,10 +54,11 @@ function Legend() {
 
 export function NextPage() {
   const [params, setParams] = useSearchParams()
+  const scope = useScope()
   const q: Query = {
     skill: params.get('skill') ?? '',
     depth: Math.min(4, Math.max(1, Number(params.get('depth')) || 2)),
-    suites: params.get('suites')?.split(',').filter(Boolean) ?? ALL_SUITES,
+    suites: params.get('suites')?.split(',').filter(Boolean) ?? scope,
   }
   const req = q.skill ? { skill: q.skill, depth: q.depth, suites: suitesParam(q.suites) } : null
   const reqKey = JSON.stringify(req)

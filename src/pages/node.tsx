@@ -46,7 +46,6 @@ function Neighbours({ id, map }: { id: string; map: MapResponse }) {
 function Card({ node, cite, map }: { node: NodeRef; cite?: string; map: MapResponse | undefined }) {
   const facts = formatFacts(node.facts, node.suite)
   const link = isUrl(node.source_id) ? node.source_id : cite && isUrl(cite) ? cite : null
-  const q = encodeURIComponent(node.id)
   return (
     <article className="space-y-8">
       <header>
@@ -66,9 +65,9 @@ function Card({ node, cite, map }: { node: NodeRef; cite?: string; map: MapRespo
           )}
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
-          <Button asChild size="sm"><Link to={`/map?start=${q}`}><Waypoints aria-hidden /> Open on map</Link></Button>
-          <Button asChild size="sm" variant="outline"><Link to={`/next?skill=${q}`}><GitFork aria-hidden /> What comes next</Link></Button>
-          <Button asChild size="sm" variant="outline"><Link to={`/path?from=${q}`}><Route aria-hidden /> Path from here</Link></Button>
+          <Button asChild size="sm"><Link to={`/?q=${encodeURIComponent(`/map ${node.id}`)}`}><Waypoints aria-hidden /> Map in chat</Link></Button>
+          <Button asChild size="sm" variant="outline"><Link to={`/?q=${encodeURIComponent(`/successors ${node.id}`)}`}><GitFork aria-hidden /> What comes next</Link></Button>
+          <Button asChild size="sm" variant="outline"><Link to={`/?q=${encodeURIComponent(`path from ${node.id} to `)}`}><Route aria-hidden /> Path from here</Link></Button>
         </div>
       </header>
 

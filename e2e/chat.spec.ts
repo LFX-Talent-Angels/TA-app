@@ -3,8 +3,13 @@ import { expect, test } from '@playwright/test'
 const shots = process.env.SHOTS_DIR
 
 test('chat answers, shows node chips, and resolves an ambiguous match with the picker', async ({ page }) => {
-  await page.goto('/chat')
-  await page.getByRole('button', { name: 'chef', exact: true }).click()
+  await page.goto('/')
+  await page.getByRole('button', { name: /One name, all five taxonomies/ }).click()
+
+  // The card only prefills; it does not send.
+  const ask = page.getByRole('combobox', { name: /Ask a question/ })
+  await expect(ask).toHaveValue('chef')
+  await ask.press('Enter')
 
   const log = page.getByRole('log', { name: 'Conversation' })
   await expect(log).toContainText('ESCO: chef')
@@ -23,9 +28,6 @@ test('chat answers, shows node chips, and resolves an ambiguous match with the p
 
   await expect(log.getByText('Chefs and Head Cooks (BLS)')).toBeVisible()
   await expect(log).toContainText('BLS: Chefs and Head Cooks (Occupation, confidence 100%)')
-  await expect(page).toHaveURL(/session=mock-session/)
-
-  await page.getByRole('button', { name: 'Erase' }).click()
-  await page.getByRole('button', { name: 'Erase conversation' }).click()
-  await expect(page.getByRole('button', { name: 'chef', exact: true })).toBeVisible()
+  // The first turn names the conversation in the URL.
+  await expect(page).toHaveURL(/\/c\/mock-session$/)
 })

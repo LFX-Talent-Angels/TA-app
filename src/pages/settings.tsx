@@ -1,6 +1,5 @@
 import { RefreshCw } from 'lucide-react'
 import { API_URL, updateSettings, useSettings } from '@/api/settings'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Switch } from '@/components/ui/switch'
@@ -36,7 +35,7 @@ export function Settings() {
         <CardHeader className="flex-row items-start justify-between gap-4">
           <div>
             <CardTitle className="font-heading text-lg">Connection</CardTitle>
-            <CardDescription>Reported by the API at {mock ? 'sample data' : API_URL}/v1/health.</CardDescription>
+            <CardDescription>Reported by the API at {mock ? 'sample data' : API_URL}/v1/health. Taxonomy status shows once, as the dot in the header.</CardDescription>
           </div>
           <Button variant="outline" size="sm" onClick={refresh} disabled={loading}>
             <RefreshCw className={loading ? 'animate-spin' : undefined} aria-hidden /> Check again
@@ -47,25 +46,15 @@ export function Settings() {
           {health && (
             <dl className="grid gap-4 sm:grid-cols-2">
               <div>
-                <dt className="text-sm font-medium">Taxonomies</dt>
-                <dd>
-                  <ul className="mt-2 flex flex-wrap gap-2" data-testid="suite-health">
-                    {health.suites.map((s) => (
-                      <li key={s.name}>
-                        <Badge variant={s.reachable ? 'secondary' : 'destructive'}>
-                          {s.name}: {s.reachable ? 'connected' : 'unreachable'}
-                        </Badge>
-                      </li>
-                    ))}
-                  </ul>
-                </dd>
-              </div>
-              <div>
                 <dt className="text-sm font-medium">Model</dt>
                 <dd className="mt-2 text-sm" data-testid="model-health">
                   {health.llm_provider === 'none' ? 'No model configured.' : `${health.llm_provider} / ${health.llm_model}`}
                   {health.llm_error && <span className="block text-destructive">{health.llm_error}</span>}
                 </dd>
+              </div>
+              <div>
+                <dt className="text-sm font-medium">Graph</dt>
+                <dd className="mt-2 text-sm" data-testid="graph-health">{health.neo4j_reachable ? 'Connected' : 'Unreachable'}</dd>
               </div>
             </dl>
           )}

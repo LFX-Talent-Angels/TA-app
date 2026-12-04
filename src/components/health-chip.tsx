@@ -1,37 +1,37 @@
-import { useSettings } from '@/api/settings'
+import { useWorkspace } from '@/components/workspace'
 import { useHealth } from '@/hooks/use-health'
 import { cn } from '@/lib/utils'
 
+/**
+ * The one taxonomy status in the app: a dot and a count, read from /v1/health.
+ * Green when all five answer, amber for a partial answer, red when the API is unreachable.
+ */
 export function HealthChip() {
   const { health, error, loading } = useHealth()
-  const { mock, usingFallback } = useSettings()
-  const sample = mock || usingFallback
-
+  const { openTaxonomies } = useWorkspace()
   const up = health?.suites.filter((s) => s.reachable).length ?? 0
-  const total = health?.suites.length ?? 0
-  const tone = error ? 'down' : loading ? 'wait' : health?.status === 'ok' ? 'ok' : 'warn'
-  const text = error
-    ? 'API unreachable'
-    : loading
-      ? 'Checking connection'
-      : `${up}/${total} taxonomies · ${health?.llm_provider === 'none' ? 'no model' : `${health?.llm_provider} ${health?.llm_model}`.trim()}`
+  const total = 5
+  const tone = error ? 'down' : loading ? 'wait' : up === total ? 'ok' : 'warn'
+  const text = error ? 'offline' : loading ? 'checking' : up === total ? `${total} taxonomies` : `${up}/${total}`
 
   return (
-    <div
-      role="status"
+    <button
+      type="button"
       data-testid="health-chip"
-      className="flex min-w-0 items-center gap-2 rounded-full border bg-card px-3 py-1 text-xs text-muted-foreground"
+      onClick={openTaxonomies}
+      aria-label={error ? 'Taxonomies: offline. Open the Taxonomies sheet.' : `Taxonomies: ${up} of ${total} reachable. Open the Taxonomies sheet.`}
+      className="flex min-w-0 items-center gap-2 rounded-full border bg-card px-3 py-1 text-xs text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
     >
       <span
         aria-hidden
-        className={cn('size-2 shrink-0 rounded-full', {
-          'bg-kind-software': tone === 'ok',
-          'bg-beacon': tone === 'warn' || tone === 'wait',
-          'bg-destructive': tone === 'down',
-        })}
+        className={cn(
+          'size-2 shrink-0 rounded-full',
+          tone === 'ok' && 'bg-emerald-500',
+          (tone === 'warn' || tone === 'wait') && 'bg-amber-500',
+          tone === 'down' && 'bg-red-500',
+        )}
       />
       <span className="truncate">{text}</span>
-      {sample && <span className="shrink-0 rounded-full bg-beacon/25 px-2 text-foreground">sample data</span>}
-    </div>
+    </button>
   )
 }

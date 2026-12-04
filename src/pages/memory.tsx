@@ -94,7 +94,7 @@ export function MemoryPage() {
           <ul className="divide-y rounded-lg border bg-card">
             {sessions.map((t) => (
               <li key={t.id} className="flex items-center justify-between gap-4 px-4 py-2.5">
-                <Link to={`/chat?session=${encodeURIComponent(t.id)}`} className="min-w-0 truncate text-sm hover:underline">{t.title}</Link>
+                <Link to={`/c/${encodeURIComponent(t.id)}`} className="min-w-0 truncate text-sm hover:underline">{t.title}</Link>
                 <Button size="sm" variant="outline" aria-label={`Delete conversation: ${t.title}`} onClick={() => void removeThread(t.id)}>Delete</Button>
               </li>
             ))}

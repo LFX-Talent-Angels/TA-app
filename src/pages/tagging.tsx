@@ -3,11 +3,12 @@ import { useSearchParams } from 'react-router'
 import { Loader2 } from 'lucide-react'
 import { api, ApiError } from '@/api/client'
 import type { JobState, RunSummary } from '@/api/types'
-import { ALL_SUITES, SuiteCheckboxes, suitesParam } from '@/components/suite-checkboxes'
+import { ScopeControl } from '@/components/scope-control'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useJob } from '@/hooks/use-job'
+import { suitesParam, useScope } from '@/lib/scope'
 import { shouldPoll } from '@/lib/jobs'
 import { suiteLabel } from '@/lib/suites'
 
@@ -69,7 +70,8 @@ export function TaggingPage() {
   const [profile, setProfile] = useState('generic')
   const [rows, setRows] = useState('')
   const [limit, setLimit] = useState('')
-  const [suites, setSuites] = useState(ALL_SUITES)
+  const scope = useScope()
+  const [suites, setSuites] = useState<string[]>(scope)
   const [useModel, setUseModel] = useState(false)
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -145,7 +147,7 @@ export function TaggingPage() {
             {limitBad && <p className="mt-1 text-xs text-destructive">Use a whole number of 1 or more.</p>}
           </div>
         </div>
-        <SuiteCheckboxes value={suites} onChange={setSuites} />
+        <ScopeControl value={suites} onChange={setSuites} />
         <div>
           <label className="flex items-center gap-2 text-sm font-medium">
             <input type="checkbox" className="size-4 accent-primary" checked={useModel} onChange={(e) => setUseModel(e.target.checked)} aria-describedby="tg-model-h" /> Use the model
