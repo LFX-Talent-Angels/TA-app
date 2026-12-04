@@ -54,7 +54,7 @@ const result = (r: QueryResponse) => (r.results.length ? r.results : [r.result])
 
 async function chatReply(text: string): Promise<ChatResponse> {
   const q = await fx<QueryResponse>('query')
-  const base: ChatResponse = { session_id: MOCK_SESSION, text: '', kind: 'chat', capability: null, output: null, results: [], pending_count: 0, bound_label: null, source_note: null, files: [], usage: q.usage, request: null }
+  const base: ChatResponse = { session_id: MOCK_SESSION, text: '', kind: 'chat', capability: null, output: null, results: [], pending_count: 0, pending: null, bound_label: null, source_note: null, files: [], usage: q.usage, request: null }
   const t = text.trim()
   const slash = /^\/(\S+)\s*(.*)$/.exec(t)
   if (slash) {
@@ -70,6 +70,10 @@ async function chatReply(text: string): Promise<ChatResponse> {
     if (name === 'discover' || name === 'tag') return { ...base, kind: 'command', text: 'That reads a file on the server, so it is off in sample data.' }
     return { ...base, kind: 'command', text: `${t.split(' ')[0]} isn't a command. /help lists the ones I know.` }
   }
+  if (ID.test(t)) {
+    const p = await pickedNode(t)
+    return { ...base, text: p.answer, capability: 'locate', results: result(p), usage: p.usage }
+  }
   if (/^\d$/.test(t)) return { ...base, text: `Picked option ${t}. (Sample data: the same answer comes back.)`, results: result(q).slice(0, 1) }
   const pick = /^(.+) in (ESCO|O\*NET|SFIA|BLS|JobTech)$/.exec(t)
   if (pick) {
@@ -82,7 +86,7 @@ async function chatReply(text: string): Promise<ChatResponse> {
   }
   const key = /chef/i.test(t) ? 'locate' : 'query'
   const r = await fx<QueryResponse>(key)
-  return { ...base, text: r.answer, capability: r.capability, results: result(r), usage: r.usage }
+  return { ...base, pending: /^\s*\d+\.\s/m.test(r.answer) || r.results.some((x) => x.warnings.includes('ambiguous')) ? 'choice' : null, text: r.answer, capability: r.capability, results: result(r), usage: r.usage }
 }
 
 let llmMock: LlmSettings | null = null
@@ -142,6 +146,8 @@ export async function mockResponse(method: string, path: string, body?: unknown)
   }
   if (key === 'POST /v1/chat') return chatReply((body as ChatRequest).text)
   if (key === 'GET /v1/chat/commands') return fx('chat-commands')
+  if (method === 'GET' && /^\/v1\/chat\/[^/]+\/turns$/.test(path)) return []
+  if (method === 'POST' && /^\/v1\/chat\/[^/]+\/cancel$/.test(path)) return { cancelled: false }
   if (key === 'GET /v1/settings/llm') return llmSettings()
   if (key === 'POST /v1/settings/llm/test') return { ok: true, message: 'the model answered (sample data)' }
   if (key === 'PUT /v1/settings/llm') {

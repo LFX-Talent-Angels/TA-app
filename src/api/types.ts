@@ -127,6 +127,8 @@ export interface ChatResponse {
   output: Record<string, unknown> | null
   results: AgentResult[]
   pending_count: number
+  /** What this reply asks for: a numbered pick, or a yes/no. */
+  pending: 'choice' | 'confirm' | null
   bound_label: string | null
   source_note: string | null
   /** File names written under the server's TA home. */

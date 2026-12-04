@@ -53,6 +53,8 @@ export const api = {
 
   // the terminal chat over HTTP: slash commands, compare, successors, pending yes/no, picks
   chat: (b: ChatRequest, signal?: AbortSignal) => post<ChatResponse>('/v1/chat', b, signal),
+  chatTurns: (id: string) => call<{ text: string; response: ChatResponse }[]>('GET', `/v1/chat/${enc(id)}/turns`),
+  cancelChat: (id: string) => post<{ cancelled: boolean }>(`/v1/chat/${enc(id)}/cancel`, undefined),
   chatCommands: () => call<CommandInfo[]>('GET', '/v1/chat/commands'),
 
   // model settings (403 unless the server allows them; keys are write-only)

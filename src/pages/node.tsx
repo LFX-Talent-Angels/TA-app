@@ -114,18 +114,20 @@ function Card({ node, cite, map }: { node: NodeRef; cite?: string; map: MapRespo
 }
 
 /**
- * The API cannot look a node up by id (locate and query read names, not ids), so the card is built
- * in two steps: map gives the node's name, suite and links; locate by that exact name gives the
- * full record (facts, description), found again by id. If that fails, a basic card is shown.
+ * Locate takes a node id as an exact hit, so the card (with its facts) and the links load in
+ * parallel. If locate finds nothing, the map still gives a basic card.
  */
 async function loadNode(id: string, signal: AbortSignal) {
-  const map = await api.map({ start: id, depth: 1 }, signal)
+  const [found, map] = await Promise.all([
+    api.locate({ question: id, suite: id.split(':')[0] }, signal).catch(() => null),
+    api.map({ start: id, depth: 1 }, signal),
+  ])
+  const full = found ? (found.results.length ? found.results : [found.result]).flatMap((x) => x.nodes).find((n) => n.id === id) : undefined
   const m = map.nodes.find((n) => n.id === id)
+  if (full) return { map, node: full, basic: false }
   if (!m) return { map, node: null, basic: false }
-  const r = await api.locate({ question: m.label, suite: m.suite }, signal).catch(() => null)
-  const full = r ? (r.results.length ? r.results : [r.result]).flatMap((x) => x.nodes).find((n) => n.id === id) : undefined
   const basic: NodeRef = { id, suite: m.suite, source: m.suite, source_id: m.cite || id, kind: m.kind, pref_label: m.label, alt_labels: [], description: null, facts: {} }
-  return { map, node: full ?? basic, basic: !full }
+  return { map, node: basic, basic: true }
 }
 
 export function NodePage() {

@@ -124,10 +124,9 @@ export function MapPage() {
     }
   }
 
-  // Route mode reads names, not node ids (a live API limit); start mode takes either.
-  const pick = (_suite: string, c: { id: string; label: string }, side?: string | null) => {
+  const pick = (_suite: string, c: { id: string }, side?: string | null) => {
     const next = new URLSearchParams(params)
-    if (q.route) next.set(side === 'to' || side === 'target' ? 'route_to' : 'route_from', c.label)
+    if (q.route) next.set(side === 'to' || side === 'target' ? 'route_to' : 'route_from', c.id)
     else next.set('start', c.id)
     setSelected(null)
     setParams(next)

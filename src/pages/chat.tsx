@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import ReactMarkdown from 'react-markdown'
 import { useSearchParams } from 'react-router'
-import { ArrowRight, Loader2, Plus, RotateCw, Send, Trash2 } from 'lucide-react'
+import { ArrowRight, Loader2, Plus, RotateCw, Send, Square, Trash2 } from 'lucide-react'
 import { api } from '@/api/client'
-import type { ChatResponse, CommandInfo, TurnMemo } from '@/api/types'
+import type { ChatResponse, CommandInfo } from '@/api/types'
 import { ChatOutput } from '@/components/chat-output'
 import type { Candidate } from '@/components/disambiguation-picker'
 import { ModelDialog } from '@/components/model-settings'
-import { NodeChip } from '@/components/node-chip'
 import { SuiteResults } from '@/components/suite-results'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -24,7 +23,6 @@ interface Turn {
   shown: string
   status: 'pending' | 'done' | 'error'
   response?: ChatResponse
-  memo?: TurnMemo
   error?: string
 }
 
@@ -34,9 +32,6 @@ const EXAMPLES = [
   'what is the pay and outlook for software developers in BLS?',
   'path from nurse to midwife in ESCO',
 ]
-
-/** The terminal asks "Reply **yes** to start" before a tag run that uses the model. */
-const asksYesNo = (text: string) => /reply \*\*yes\*\*/i.test(text)
 
 function Pending() {
   const [secs, setSecs] = useState(0)
@@ -79,7 +74,7 @@ function Markdown({ text }: { text: string }) {
 function Answer({ turn, onPick, onSend, busy, last }: { turn: Turn; onPick: (c: Candidate) => void; onSend: (t: string) => void; busy: boolean; last: boolean }) {
   const { health } = useHealth()
   const r = turn.response
-  const text = r?.text ?? turn.memo?.answer ?? ''
+  const text = r?.text ?? ''
   // The model only wrote this text if one is configured and this turn actually called it.
   const modelWritten = r?.kind === 'chat' && (health?.llm_provider ?? 'none') !== 'none' && Number((r.usage?.gen_ai as { calls?: number } | undefined)?.calls ?? 0) > 0
   const label = r?.kind === 'command' ? null : modelWritten ? 'Written by the model' : 'From the graph'
@@ -98,13 +93,8 @@ function Answer({ turn, onPick, onSend, busy, last }: { turn: Turn; onPick: (c: 
       </div>
       {r?.output && <ChatOutput capability={r.capability} output={r.output} files={r.files} />}
       {r && r.results.length > 0 && <SuiteResults results={r.results} onPick={onPick} disabled={busy} />}
-      {turn.memo && !r && (
-        <div className="flex flex-wrap gap-1.5">
-          {turn.memo.suites.flatMap((s) => s.node_ids.map((id, i) => <NodeChip key={id} id={id} label={s.node_labels[i] ?? id} kind={s.capability} suite={s.suite} />))}
-        </div>
-      )}
-      {r && r.kind === 'chat' && r.pending_count > 0 && /^\s*\d+\.\s/m.test(r.text) && <p className="text-xs text-muted-foreground">Pick by typing its number, as in the terminal.</p>}
-      {last && r && asksYesNo(r.text) && (
+      {r && r.pending === 'choice' && <p className="text-xs text-muted-foreground">Pick by typing its number, as in the terminal.</p>}
+      {last && r && r.pending === 'confirm' && (
         <div className="flex gap-2">
           <Button size="sm" onClick={() => onSend('yes')} disabled={busy}>Yes, start</Button>
           <Button size="sm" variant="outline" onClick={() => onSend('no')} disabled={busy}>No, cancel</Button>
@@ -135,10 +125,11 @@ export function Chat() {
   useEffect(() => {
     if (!session) return
     let live = true
-    api.sessionHistory(session).then(
-      (h) => {
+    api.chatTurns(session).then(
+      (log) => {
         if (!live) return
-        setTurns((cur) => (cur.length ? cur : h.turns.map((m) => ({ id: nextId.current++, question: m.question, shown: m.question, status: 'done', memo: m }))))
+        // Every turn, slash commands included, with its full reply so results draw again.
+        setTurns((cur) => (cur.length ? cur : log.map((t) => ({ id: nextId.current++, question: t.text, shown: t.text, status: 'done', response: t.response }))))
       },
       (e: unknown) => {
         if (live) setTurns((cur) => (cur.length ? cur : [{ id: nextId.current++, question: '', shown: 'Reopen conversation', status: 'error', error: e instanceof Error ? e.message : 'Could not load the conversation.' }]))
@@ -169,14 +160,32 @@ export function Chat() {
     const id = nextId.current++
     setTurns((cur) => [...cur, { id, question, shown, status: 'pending' }])
     try {
-      const response = await api.chat({ text: question, session_id: session })
-      if (response.session_id !== session) setParams({ session: response.session_id }, { replace: true })
+      // A conversation exists before its first turn, so Stop has something to stop.
+      let sid = session
+      if (!sid) {
+        sid = (await api.createSession()).session_id
+        setParams({ session: sid }, { replace: true })
+      }
+      const response = await api.chat({ text: question, session_id: sid })
+      if (response.session_id !== sid) setParams({ session: response.session_id }, { replace: true })
       patch(id, { status: 'done', response })
       if (response.request) setDialog(response.request)
     } catch (e) {
       patch(id, { status: 'error', error: e instanceof Error ? e.message : 'Something went wrong.' })
     }
   }
+
+  function stop() {
+    if (session) void api.cancelChat(session).catch(() => undefined)
+  }
+
+  // Esc stops a running turn, like in the terminal.
+  useEffect(() => {
+    if (!busy) return
+    const onKey = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') stop() }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  })
 
   function submit(e: FormEvent) {
     e.preventDefault()
@@ -277,7 +286,7 @@ export function Chat() {
                 busy={busy}
                 last={i === turns.length - 1}
                 onSend={(x) => void send(x)}
-                onPick={(c: Candidate) => void send(`${c.label} in ${c.suite ? suiteLabel(c.suite) : ''}`.trim(), `${c.label} (${c.suite ? suiteLabel(c.suite) : c.kind})`)}
+                onPick={(c: Candidate) => void send(c.id, `${c.label} (${c.suite ? suiteLabel(c.suite) : c.kind})`)}
               />
             )}
           </div>
@@ -320,9 +329,15 @@ export function Chat() {
             spellCheck={false}
             maxLength={1000}
           />
-          <Button type="submit" disabled={busy || !draft.trim()}>
-            <Send aria-hidden /> Ask
-          </Button>
+          {busy ? (
+            <Button type="button" variant="outline" onClick={stop}>
+              <Square aria-hidden /> Stop
+            </Button>
+          ) : (
+            <Button type="submit" disabled={!draft.trim()}>
+              <Send aria-hidden /> Ask
+            </Button>
+          )}
         </div>
         {current && <p className="mt-1.5 text-xs text-muted-foreground" data-testid="slash-hint"><code>/{current.name} {current.args}</code> {'—'} {current.description}</p>}
       </form>
