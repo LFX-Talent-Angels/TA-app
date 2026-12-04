@@ -105,7 +105,7 @@ export function Chat() {
   const [params, setParams] = useSearchParams()
   const session = params.get('session')
   const [turns, setTurns] = useState<Turn[]>([])
-  const [draft, setDraft] = useState('')
+  const [draft, setDraft] = useState(params.get('q') ?? '')
   const [confirmErase, setConfirmErase] = useState(false)
   const [eraseError, setEraseError] = useState<string | null>(null)
   const nextId = useRef(1)
@@ -237,7 +237,7 @@ export function Chat() {
 
       <form onSubmit={submit} className="sticky bottom-0 mt-6 flex gap-2 bg-background/95 py-3 backdrop-blur">
         <label htmlFor="ask" className="sr-only">Ask a question</label>
-        <Input id="ask" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Ask about a job or skill" autoComplete="off" maxLength={1000} />
+        <Input id="ask" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Ask about a job or skill…" autoComplete="off" maxLength={1000} />
         <Button type="submit" disabled={busy || !draft.trim()}>
           <Send aria-hidden /> Ask
         </Button>

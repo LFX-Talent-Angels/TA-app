@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
 import { Loader2 } from 'lucide-react'
 import { api } from '@/api/client'
+import { KindLegend } from '@/components/kind-legend'
 import { GraphList } from '@/components/graph-list'
 import { GraphView } from '@/components/graph-view'
 import { NodePanel } from '@/components/node-panel'
@@ -21,7 +22,7 @@ function NextForm({ q, onRun }: { q: Query; onRun: (q: Query) => void }) {
       <div className="grid gap-3 md:grid-cols-[1fr_10rem]">
         <div>
           <label htmlFor="next-skill" className="text-sm font-medium">Skill</label>
-          <Input id="next-skill" value={v.skill} onChange={(e) => setV({ ...v, skill: e.target.value })} placeholder="a skill, or a node id" autoComplete="off" />
+          <Input id="next-skill" value={v.skill} onChange={(e) => setV({ ...v, skill: e.target.value })} placeholder="a skill, or a node id…" autoComplete="off" />
         </div>
         <div>
           <label htmlFor="next-depth" className="text-sm font-medium">Depth (1 to 4)</label>
@@ -113,6 +114,7 @@ export function NextPage() {
               )}
             </div>
           </div>
+          <KindLegend kinds={[...new Set(graph.nodes.map((n) => n.kind))]} />
           <GraphList graph={graph} selectedId={selected} onSelect={setSelected} />
           <SuiteStatus
             suites={res.data.suites}

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { Loader2, Search as SearchIcon } from 'lucide-react'
 import { api } from '@/api/client'
 import type { QueryResponse } from '@/api/types'
@@ -10,7 +10,8 @@ import { nodeHref } from '@/lib/suites'
 
 export function Search() {
   const navigate = useNavigate()
-  const [q, setQ] = useState('')
+  const [params] = useSearchParams()
+  const [q, setQ] = useState(params.get('q') ?? '')
   const [state, setState] = useState<{ status: 'idle' | 'loading' | 'done' | 'error'; data?: QueryResponse; error?: string }>({ status: 'idle' })
 
   async function run(e: FormEvent) {
@@ -35,7 +36,7 @@ export function Search() {
       </header>
       <form onSubmit={run} className="flex gap-2">
         <label htmlFor="search-q" className="sr-only">Job or skill</label>
-        <Input id="search-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. chef, data analyst, SQL" autoComplete="off" maxLength={1000} />
+        <Input id="search-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. chef, data analyst, SQL…" autoComplete="off" maxLength={1000} />
         <Button type="submit" disabled={state.status === 'loading' || !q.trim()}>
           {state.status === 'loading' ? <Loader2 className="animate-spin" aria-hidden /> : <SearchIcon aria-hidden />} Search
         </Button>

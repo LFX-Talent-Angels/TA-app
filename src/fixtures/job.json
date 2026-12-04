@@ -1,14 +1,37 @@
 {
-  "_synthetic": "hand-written tag job for mock mode; not a recorded response",
+  "_synthetic": "hand-written finished tag job (result shape follows tagging/models.py RunSummary); mock mode replays it as a ~5 s run",
   "id": "mock-job-1",
   "capability": "tag",
   "status": "done",
   "call": null,
   "pid": 0,
   "started_at": "2026-12-02T01:00:00Z",
-  "finished_at": "2026-12-02T01:00:09Z",
+  "finished_at": "2026-12-02T01:00:05Z",
   "cancel_requested": false,
-  "progress": ["3/3 rows tagged"],
-  "step": { "label": "tagging rows", "done": 3, "total": 3 },
-  "result": { "status": "ok", "output": { "rows": 3 }, "warnings": [], "candidates": {}, "error": null, "errors": [] }
+  "progress": ["3/3 units tagged"],
+  "step": { "label": "tagging", "done": 3, "total": 3 },
+  "result": {
+    "status": "ok",
+    "call": null,
+    "output": {
+      "project": "uca-curriculum",
+      "profile": "generic",
+      "documents": ["curriculum.json"],
+      "units": 3,
+      "counts": { "esco": { "review": 3 }, "onet": { "review": 3 } },
+      "reused": 0,
+      "searched": 6,
+      "outputs": ["/srv/ta/tag/uca-curriculum/out/tagged.xlsx"],
+      "seconds": 4.6,
+      "warnings": [],
+      "model_calls": 0,
+      "cost_usd": 0,
+      "reviews_applied": 0,
+      "retried": 0
+    },
+    "warnings": [],
+    "candidates": {},
+    "error": null,
+    "errors": []
+  }
 }

@@ -7,9 +7,14 @@
 //    three SAMPLE neighbours so Expand has something new to merge;
 //  - route mode returns map-route.json (synthetic);
 //  - "chef" as the start/from/skill returns an ambiguous suite, to demo the picker.
-import type { DiscoverRequest, MapRequest, MapResponse, NodeRef, PathfindRequest, PathfindResponse, QueryRequest, QueryResponse, SuccessorsRequest, SuccessorsResponse } from './types'
+import type { DiscoverRequest, MapRequest, MapResponse, NodeRef, PathfindRequest, PathfindResponse, QueryRequest, JobState, QueryResponse, SuccessorsRequest, SuccessorsResponse } from './types'
 
 const MOCK_SESSION = 'mock-session'
+
+// A simulated tag job: running for ~5 s, then done. `jobs` is module state, so it survives reloads of
+// a page view only (a reload resets it and the job id is simply reported as running again).
+const jobs = new Map<string, { t0: number; cancelled: boolean }>()
+const JOB_SECONDS = 5
 const ID = /^[a-z]+:[a-z]+:\S+$/i
 
 // Loaded on demand so the fixtures stay out of the main bundle.
@@ -38,6 +43,18 @@ const isChef = (t?: string | null) => t?.trim().toLowerCase() === 'chef'
 async function chefCandidates() {
   const loc = await fx<QueryResponse>('locate')
   return (loc.results.find((r) => r.suite === 'bls')?.nodes ?? []).map((n) => ({ id: n.id, label: n.pref_label, kind: n.kind }))
+}
+
+async function mockJob(id: string) {
+  const done = await fx<JobState>('job')
+  const j = jobs.get(id) ?? { t0: Date.now(), cancelled: false }
+  jobs.set(id, j)
+  const secs = (Date.now() - j.t0) / 1000
+  const step = Math.min(done.step?.total ?? 3, Math.floor((secs / JOB_SECONDS) * (done.step?.total ?? 3)))
+  const total = done.step?.total ?? 3
+  if (j.cancelled) return { ...done, id, status: 'cancelled', cancel_requested: true, finished_at: new Date().toISOString(), result: null, step: { label: done.step?.label ?? 'tagging', done: step, total } }
+  if (secs >= JOB_SECONDS) return { ...done, id }
+  return { ...done, id, status: 'running', finished_at: null, result: null, progress: [`${step}/${total} units tagged`], step: { label: done.step?.label ?? 'tagging', done: step, total } }
 }
 
 export async function mockResponse(method: string, path: string, body?: unknown): Promise<unknown> {
@@ -87,9 +104,17 @@ export async function mockResponse(method: string, path: string, body?: unknown)
     return fx((body as DiscoverRequest | undefined)?.picks?.length ? 'disc-picked' : 'disc-plain')
   }
   if (key === 'POST /v1/sessions') return { session_id: MOCK_SESSION }
-  if (key === 'POST /v1/jobs') return fx('job')
-  if (method === 'GET' && path.startsWith('/v1/jobs/')) return fx('job')
-  if (method === 'POST' && path.endsWith('/cancel')) return { ...(await fx<object>('job')), status: 'cancelled', cancel_requested: true }
+  if (key === 'POST /v1/jobs') {
+    jobs.set('mock-job-1', { t0: Date.now(), cancelled: false })
+    return mockJob('mock-job-1')
+  }
+  if (method === 'GET' && path.startsWith('/v1/jobs/')) return mockJob(path.split('/')[3])
+  if (method === 'POST' && path.endsWith('/cancel')) {
+    const id = path.split('/')[3]
+    const j = jobs.get(id) ?? { t0: Date.now(), cancelled: false }
+    jobs.set(id, { ...j, cancelled: true })
+    return mockJob(id)
+  }
   if (method === 'GET' && path.endsWith('/history')) return { session_id: MOCK_SESSION, turns: [] }
   if (method === 'DELETE' && path.startsWith('/v1/sessions/')) {
     return { session_id: path.split('/')[3], session_files_deleted: 0, history_deleted: true }

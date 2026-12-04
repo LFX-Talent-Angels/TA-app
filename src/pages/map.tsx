@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import { Loader2 } from 'lucide-react'
 import { api } from '@/api/client'
 import type { MapRequest } from '@/api/types'
+import { KindLegend } from '@/components/kind-legend'
 import { GraphList } from '@/components/graph-list'
 import { GraphView } from '@/components/graph-view'
 import { NodePanel } from '@/components/node-panel'
@@ -41,17 +42,17 @@ function MapForm({ q, onRun }: { q: Query; onRun: (q: Query) => void }) {
           <>
             <div>
               <label htmlFor="route-from" className="text-sm font-medium">From</label>
-              <Input id="route-from" value={v.from} onChange={(e) => set({ from: e.target.value })} placeholder="a job or skill, or a node id" autoComplete="off" />
+              <Input id="route-from" value={v.from} onChange={(e) => set({ from: e.target.value })} placeholder="a job or skill, or a node id…" autoComplete="off" />
             </div>
             <div>
               <label htmlFor="route-to" className="text-sm font-medium">To</label>
-              <Input id="route-to" value={v.to} onChange={(e) => set({ to: e.target.value })} placeholder="a job or skill, or a node id" autoComplete="off" />
+              <Input id="route-to" value={v.to} onChange={(e) => set({ to: e.target.value })} placeholder="a job or skill, or a node id…" autoComplete="off" />
             </div>
           </>
         ) : (
           <div className="md:col-span-2">
             <label htmlFor="map-start" className="text-sm font-medium">Start</label>
-            <Input id="map-start" value={v.start} onChange={(e) => set({ start: e.target.value })} placeholder="a job or skill, or a node id" autoComplete="off" />
+            <Input id="map-start" value={v.start} onChange={(e) => set({ start: e.target.value })} placeholder="a job or skill, or a node id…" autoComplete="off" />
           </div>
         )}
         <div>
@@ -187,6 +188,7 @@ export function MapPage() {
               </p>
             </div>
           </div>
+          <KindLegend kinds={[...new Set(graph.nodes.map((n) => n.kind))]} />
           <GraphList graph={graph} selectedId={selected} onSelect={setSelected} />
           <SuiteStatus suites={map.data.suites} onPick={pick} noDataText="no data for this question." />
           {map.data.warnings.length > 0 && <p className="text-xs text-muted-foreground">{map.data.warnings.join('; ')}</p>}

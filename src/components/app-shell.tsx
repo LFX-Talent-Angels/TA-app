@@ -56,6 +56,7 @@ export function AppShell() {
 
   return (
     <HealthProvider>
+      <a href="#main" className="sr-only z-50 rounded-md bg-primary px-3 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Skip to main content</a>
       <div className="flex min-h-svh">
         <aside className="hidden w-60 shrink-0 bg-sidebar md:block">
           <div className="sticky top-0 flex h-svh flex-col gap-6 py-5">
@@ -84,7 +85,7 @@ export function AppShell() {
             </div>
           )}
 
-          <main className="relative flex-1">
+          <main id="main" tabIndex={-1} className="relative flex-1">
             <div className="chart-paper pointer-events-none absolute inset-x-0 top-0 h-80" aria-hidden />
             <div className="relative mx-auto w-full max-w-5xl px-4 py-8 md:px-8">
               <Outlet />

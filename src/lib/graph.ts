@@ -1,5 +1,5 @@
 import { toGraphEdge } from '@/api/edges'
-import type { GraphEdge, MapResponse, SuccessorsResponse } from '@/api/types'
+import type { DiscoverResponse, GraphEdge, MapResponse, SuccessorsResponse } from '@/api/types'
 
 export interface GNode {
   id: string
@@ -87,6 +87,35 @@ export function fromSuccessors(r: SuccessorsResponse): Graph {
       edges.push({ ...g, id: edgeId(g) })
     }
   }
+  const { nodes: n, edges: ed } = mergeGraph({ nodes: [], edges: [] }, { nodes, edges })
+  return { nodes: n, edges: ed }
+}
+
+export type KindCategory = 'occupation' | 'skill' | 'task' | 'software' | 'other'
+
+/** Same grouping the graph styles use, so legends match the drawing. */
+export function kindCategory(kind: string): KindCategory {
+  if (kind === 'Occupation') return 'occupation'
+  if (kind === 'Skill' || kind === 'SkillGroup') return 'skill'
+  if (kind === 'Task') return 'task'
+  if (kind === 'Software') return 'software'
+  return 'other'
+}
+
+/**
+ * A discover result as a graph. Unless `full`, only the resolved items and the connectors
+ * between them are kept: the full result runs to 128-184 nodes.
+ */
+export function fromDiscover(d: DiscoverResponse, full: boolean): Graph {
+  const itemIds = new Set(d.resolved.flatMap((r) => (r.status === 'resolved' && r.id ? [r.id] : [])))
+  const connectorIds = new Set(d.connectors.map((c) => c.id))
+  const nodes: GNode[] = d.nodes
+    .filter((n) => full || itemIds.has(n.id) || connectorIds.has(n.id))
+    .map((n) => ({ id: n.id, label: n.label, kind: n.kind, suite: n.suite, cite: n.cite, level: itemIds.has(n.id) ? 0 : connectorIds.has(n.id) ? 1 : 2, isStart: itemIds.has(n.id) }))
+  const edges: GEdge[] = d.edges.map((e) => {
+    const g = toGraphEdge(e)
+    return { ...g, id: edgeId(g) }
+  })
   const { nodes: n, edges: ed } = mergeGraph({ nodes: [], edges: [] }, { nodes, edges })
   return { nodes: n, edges: ed }
 }

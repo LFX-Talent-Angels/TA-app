@@ -7,15 +7,17 @@ import { Home } from '@/pages/home'
 import { NodePage } from '@/pages/node'
 import { Placeholder } from '@/pages/placeholder'
 import { Search } from '@/pages/search'
+import { TaggingPage } from '@/pages/tagging'
 import { Settings } from '@/pages/settings'
 
 // The graph screens are lazy so Cytoscape stays out of the main bundle.
 const MapPage = lazy(() => import('@/pages/map').then((m) => ({ default: m.MapPage })))
 const NextPage = lazy(() => import('@/pages/next').then((m) => ({ default: m.NextPage })))
+const MarketPage = lazy(() => import('@/pages/market').then((m) => ({ default: m.MarketPage })))
 const PathPage = lazy(() => import('@/pages/path').then((m) => ({ default: m.PathPage })))
 
 const screens: Record<string, React.ReactNode> = {
-  '/chat': <Chat />, '/search': <Search />, '/map': <MapPage />, '/next': <NextPage />, '/path': <PathPage />, '/settings': <Settings />,
+  '/chat': <Chat />, '/search': <Search />, '/map': <MapPage />, '/next': <NextPage />, '/path': <PathPage />, '/market': <MarketPage />, '/tagging': <TaggingPage />, '/settings': <Settings />,
 }
 
 export default function App() {

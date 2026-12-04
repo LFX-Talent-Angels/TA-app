@@ -5,6 +5,7 @@ import { api } from '@/api/client'
 import type { PathfindSuite, RoadmapResponse } from '@/api/types'
 import { DisambiguationPicker } from '@/components/disambiguation-picker'
 import { ALL_SUITES, SuiteCheckboxes, suitesParam } from '@/components/suite-checkboxes'
+import { TabList } from '@/components/tab-list'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -21,11 +22,11 @@ function PathForm({ q, onRun }: { q: Query; onRun: (q: Query) => void }) {
       <div className="grid gap-3 md:grid-cols-2">
         <div>
           <label htmlFor="path-from" className="text-sm font-medium">From</label>
-          <Input id="path-from" value={v.from} onChange={(e) => setV({ ...v, from: e.target.value })} placeholder="the job you have, or a node id" autoComplete="off" />
+          <Input id="path-from" value={v.from} onChange={(e) => setV({ ...v, from: e.target.value })} placeholder="the job you have, or a node id…" autoComplete="off" />
         </div>
         <div>
           <label htmlFor="path-to" className="text-sm font-medium">To</label>
-          <Input id="path-to" value={v.to} onChange={(e) => setV({ ...v, to: e.target.value })} placeholder="the job you want, or a node id" autoComplete="off" />
+          <Input id="path-to" value={v.to} onChange={(e) => setV({ ...v, to: e.target.value })} placeholder="the job you want, or a node id…" autoComplete="off" />
         </div>
       </div>
       <SuiteCheckboxes value={v.suites} onChange={(suites) => setV({ ...v, suites })} />
@@ -37,7 +38,7 @@ function PathForm({ q, onRun }: { q: Query; onRun: (q: Query) => void }) {
 function Skills({ title, items }: { title: string; items: { id: string; label: string }[] }) {
   return (
     <section aria-label={title}>
-      <h4 className="text-sm font-semibold">{title} <span className="font-normal text-muted-foreground">({items.length})</span></h4>
+      <h3 className="text-sm font-semibold">{title} <span className="font-normal text-muted-foreground">({items.length})</span></h3>
       {items.length === 0 ? (
         <p className="mt-1 text-sm text-muted-foreground">None.</p>
       ) : (
@@ -101,7 +102,7 @@ function Order({ rm, rmLoading, rmError, p, suite }: { rm: RoadmapResponse | und
         <ol className="space-y-2">
           {lo.map((s) => (
             <li key={s.step} className="rounded-lg border bg-card p-3">
-              <h4 className="text-sm font-semibold">Step {s.step}</h4>
+              <h3 className="text-sm font-semibold">Step {s.step}</h3>
               <ul className="mt-1 list-disc pl-5 text-sm">{s.items.map((i) => <li key={i.label}>{i.label}{i.stated && <Badge variant="secondary" className="ml-2">stated prerequisite</Badge>}</li>)}</ul>
               {s.more > 0 && <p className="mt-1 text-xs text-muted-foreground">+{s.more} more not shown</p>}
             </li>
@@ -117,7 +118,7 @@ function Order({ rm, rmLoading, rmError, p, suite }: { rm: RoadmapResponse | und
       <ol className="space-y-2">
         {steps.map((s) => (
           <li key={s.step} className="rounded-lg border bg-card p-3">
-            <h4 className="text-sm font-semibold">Step {s.step}{s.name && !/^step\s*\d+$/i.test(s.name) ? `: ${s.name}` : ''}</h4>
+            <h3 className="text-sm font-semibold">Step {s.step}{s.name && !/^step\s*\d+$/i.test(s.name) ? `: ${s.name}` : ''}</h3>
             <ul className="mt-1.5 space-y-1.5">
               {s.items.map((i) => (
                 <li key={i.id} className="text-sm">
@@ -134,7 +135,7 @@ function Order({ rm, rmLoading, rmError, p, suite }: { rm: RoadmapResponse | und
       </ol>
       {creds.length > 0 && (
         <section aria-label="Credentials">
-          <h4 className="text-sm font-semibold">Credentials</h4>
+          <h3 className="text-sm font-semibold">Credentials</h3>
           <ul className="mt-1 text-sm">
             {creds.map((c) => (
               <li key={c.id}>{c.label}: {[c.entry_education, c.work_experience, c.job_training].filter(Boolean).map(String).join('; ') || 'no details'}</li>
@@ -174,7 +175,7 @@ function SuitePath({ suite, p, rm, rmLoading, rmError, setSide }: { suite: strin
         {typeof p.confidence === 'number' && <span className="ml-2 text-xs text-muted-foreground">match confidence {Math.round(p.confidence * 100)}%</span>}
       </p>
       <section aria-label="Skill gap" className="space-y-3">
-        <h3 className="text-xl font-semibold">Skill gap</h3>
+        <h2 className="text-xl font-semibold">Skill gap</h2>
         {p.gap_too_large && <p role="note" className="rounded-md border border-beacon/60 bg-beacon/10 p-3 text-sm">The gap is a near-complete retrain between these two jobs.</p>}
         {gap ? (
           <div className="space-y-4">
@@ -185,11 +186,11 @@ function SuitePath({ suite, p, rm, rmLoading, rmError, setSide }: { suite: strin
         ) : <p className="text-sm text-muted-foreground">No skill gap for {suiteLabel(suite)}.</p>}
       </section>
       <section aria-label="Routes" className="space-y-3">
-        <h3 className="text-xl font-semibold">Routes</h3>
+        <h2 className="text-xl font-semibold">Routes</h2>
         <Routes p={p} suite={suite} />
       </section>
       <section aria-label="Learning order" className="space-y-3">
-        <h3 className="text-xl font-semibold">Learning order</h3>
+        <h2 className="text-xl font-semibold">Learning order</h2>
         <Order rm={rm} rmLoading={rmLoading} rmError={rmError} p={p} suite={suite} />
       </section>
     </div>
@@ -228,22 +229,14 @@ export function PathPage() {
 
       {path.data && active && (
         <div className="space-y-5">
-          <div role="tablist" aria-label="Taxonomy" className="flex flex-wrap gap-1.5">
-            {suites.map((s) => (
-              <button
-                key={s}
-                role="tab"
-                id={`tab-${s}`}
-                aria-selected={s === active}
-                aria-controls={`panel-${s}`}
-                onClick={() => setTab(s)}
-                className="rounded-md border px-3 py-1.5 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring aria-selected:border-primary aria-selected:bg-primary aria-selected:text-primary-foreground"
-              >
-                {suiteLabel(s)} <span className="text-xs opacity-80">{statusLabel(path.data!.suites[s].status)}</span>
-              </button>
-            ))}
-          </div>
-          <div role="tabpanel" id={`panel-${active}`} aria-labelledby={`tab-${active}`}>
+          <TabList
+            label="Taxonomy"
+            idPrefix="path"
+            value={active}
+            onChange={setTab}
+            tabs={suites.map((x) => [x, `${suiteLabel(x)}: ${statusLabel(path.data!.suites[x].status)}`] as const)}
+          />
+          <div role="tabpanel" id={`path-panel-${active}`} aria-labelledby={`path-tab-${active}`}>
             <SuitePath
               suite={active}
               p={path.data.suites[active]}

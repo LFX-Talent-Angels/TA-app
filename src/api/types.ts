@@ -382,17 +382,41 @@ export interface SuccessorsResponse {
   warnings: string[]
 }
 
+export interface DiscoverCandidate {
+  id: string
+  label: string
+  kind: string
+  confidence: number | null
+  method: string | null
+}
+export interface DiscoverSummary {
+  items: number
+  resolved_items: number
+  not_in_any_taxonomy: number
+  nodes: number
+  edges: number
+  links: number
+  connectors: number
+  broad_connectors: number
+  routes: number
+  route_pairs_skipped: number
+  orphans: number
+  clusters: number
+  guesses: { confirmed: number; indirect: number; not_in_graph: number; unresolved: number }
+}
 export interface DiscoverResponse {
   policy: string
+  map_policy: string
+  route_policy: string
   meaning: string
   parameters: Record<string, unknown>
+  versions: Record<string, string>
   input_notes: string[]
   items: {
     item: string
     kind: string | null
     related_to: string[]
-    /** resolved | unclear | not_found ... */
-    status: string
+    status: 'resolved' | 'unclear' | 'not_found'
     resolved_in: string[]
     unclear_in: string[]
     not_in_any_taxonomy: boolean
@@ -402,25 +426,19 @@ export interface DiscoverResponse {
   resolved: {
     item: string
     suite: string
-    status: string
-    id: string
-    label: string
-    kind: string
-    confidence: number
-    cite: string
+    status: 'resolved' | 'unclear'
+    id?: string | null
+    label?: string | null
+    kind?: string | null
+    confidence?: number | null
+    cite?: string | null
+    candidates?: DiscoverCandidate[] | null
+    /** The user chose this match; TA did not resolve it. */
+    picked?: boolean | null
   }[]
-  summary: Record<string, unknown> & {
-    items: number
-    resolved_items: number
-    not_in_any_taxonomy: number
-    nodes: number
-    edges: number
-    links: number
-    connectors: number
-    clusters: number
-  }
+  summary: DiscoverSummary
   suites: Record<string, { status: string }>
-  links: { a: string; b: string; a_id: string; b_id: string; relation: string; graph_edge: string; strength: string; suite: string }[]
+  links: { a: string; b: string; a_id: string; b_id: string; relation: string; graph_edge: string; strength: string | null; suite: string | null }[]
   connectors: {
     id: string
     label: string
@@ -428,19 +446,39 @@ export interface DiscoverResponse {
     suite: string
     cite: string
     broad: boolean
+    /** Reached only through tool edges; ranked after the rest. */
     tool_only: boolean
     item_count: number
     items: { item: string; level: number }[]
   }[]
-  routes: { a: string; b: string; suite: string; edges: number; score: number; reasons: string[]; stops: NodeCite[]; policy?: string }[]
-  orphans: unknown[]
+  routes: { a: string; b: string; suite: string; edges: number; score: number | null; reasons: string[]; stops: { id: string; label: string; kind: string }[]; policy: string }[]
+  orphans: { item: string; routes_fully_checked: boolean }[]
   clusters: { name: string; size: number; items: string[]; connectors: string[] }[]
-  guesses: unknown[]
+  guesses: { item: string; related_to: string; verdict: 'confirmed' | 'indirect' | 'not_in_graph' | 'unresolved'; detail: string }[]
   /** Per taxonomy: items that need a pick (`unclear`) or were not found. */
-  gaps: Record<string, { unclear: { item: string; candidates: Candidate[] }[]; not_found: unknown[]; status: string }>
-  nodes: { id: string; label: string; kind: string; suite: string; cite: string; items: unknown }[]
+  gaps: Record<string, { unclear: { item: string; candidates: DiscoverCandidate[] }[]; not_found: string[]; status: string }>
+  nodes: { id: string; label: string; kind: string; suite: string; cite: string; items: string[] }[]
   edges: MapEdge[]
   warnings: string[]
+}
+
+/** tagging/models.py RunSummary: `result.output` of a finished `tag` job. */
+export interface RunSummary {
+  project: string
+  profile: string
+  documents: string[]
+  units: number
+  /** suite -> status -> count, e.g. { esco: { review: 3 } } */
+  counts: Record<string, Record<string, number>>
+  reused: number
+  searched: number
+  outputs: string[]
+  seconds: number
+  warnings: string[]
+  model_calls: number
+  cost_usd: number | null
+  reviews_applied: number
+  retried: number
 }
 
 // --- run / jobs (engine/registry.py, engine/jobs.py) ----------------------------------
