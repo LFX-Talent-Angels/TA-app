@@ -404,7 +404,7 @@ function ChatView({ sessionId, initialDraft, deepLink }: { sessionId: string | n
       const output = await api.discover({ items })
       if (activeSession.current !== from) return
       await ensureSession()
-      const a = artifacts.addList(output as unknown as Record<string, unknown>)
+      const a = artifacts.addList(output as unknown as Record<string, unknown>, what === 'assumptions' ? { focus: 'assumptions' } : {})
       patch(id, { status: 'done', artifactId: a.id, note: what === 'assumptions' ? 'Your assumptions are checked in the canvas.' : `${items.length} items mapped. The result is in the canvas.` })
       openCanvas({ focus: false })
     } catch (e) {

@@ -3,7 +3,7 @@ import plain from '../fixtures/disc-plain.json'
 import picked from '../fixtures/disc-picked.json'
 import type { DiscoverResponse } from '@/api/types'
 import { shouldPoll } from './jobs'
-import { buildPicks, parseItems, summaryDelta } from './market'
+import { buildPicks, parseItems, summaryDelta, unexpectedConnections } from './market'
 
 describe('parseItems', () => {
   it('splits lines, trims, drops blanks and repeats', () => {
@@ -41,5 +41,17 @@ describe('shouldPoll', () => {
     expect(shouldPoll(null)).toBe(true)
     expect(shouldPoll({ status: 'running' })).toBe(true)
     for (const status of ['done', 'failed', 'cancelled', 'interrupted', 'not_found'] as const) expect(shouldPoll({ status })).toBe(false)
+  })
+})
+
+describe('unexpectedConnections', () => {
+  it('drops what is already on the list and puts the widest ties first', () => {
+    const c = (id: string, label: string, item_count: number) => ({ id, label, item_count, kind: 'Skill', suite: 'esco', cite: '', broad: false, tool_only: false, items: [] })
+    const out = unexpectedConnections({
+      items: [{ item: 'SQL' }, { item: 'Python' }] as DiscoverResponse['items'],
+      resolved: [{ item: 'Python', suite: 'esco', status: 'resolved', id: 'esco:skill:py' }],
+      connectors: [c('a', 'two', 2), c('esco:skill:py', 'Python (language)', 5), c('b', 'sql', 4), c('d', 'three', 3)],
+    })
+    expect(out.map((x) => x.label)).toEqual(['three', 'two'])
   })
 })

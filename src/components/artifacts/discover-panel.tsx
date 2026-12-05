@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { ArrowRight, Loader2 } from 'lucide-react'
 import { api } from '@/api/client'
 import type { DiscoverRequest, DiscoverResponse } from '@/api/types'
@@ -8,7 +8,6 @@ import { CanvasScope, NodeLink } from '@/components/node-link'
 import { DisambiguationPicker } from '@/components/disambiguation-picker'
 import { WalkForm } from '@/components/scope-control'
 import { Stage3D } from '@/components/stage-3d'
-import { TabList } from '@/components/tab-list'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -17,7 +16,7 @@ import type { Artifact } from '@/lib/artifacts'
 import { artifacts } from '@/lib/artifacts'
 import { graphPng, marketCsv, saveFile, toJson } from '@/lib/export'
 import { fromDiscover } from '@/lib/graph'
-import { buildPicks, summaryDelta } from '@/lib/market'
+import { buildPicks, summaryDelta, unexpectedConnections } from '@/lib/market'
 import { statusLabel, suiteLabel } from '@/lib/suites'
 
 type Pick = { item: string; id: string }
@@ -81,7 +80,7 @@ function Unclear({ d, chosen, setChosen, onRerun, applied, busy }: { d: Discover
     setChosen(chosen.some((c) => c.item === item && c.id === id) ? chosen.filter((c) => !(c.item === item && c.id === id)) : [...chosen.filter((c) => !(c.item === item && c.id.split(':')[0] === id.split(':')[0])), { item, id }])
   return (
     <section aria-label="Unclear items" className="space-y-3">
-      <h3 className="text-lg font-semibold">Help it choose</h3>
+      <h4 className="text-base font-semibold">Help it choose</h4>
       <p className="max-w-2xl text-sm text-muted-foreground">Some items match several records in a taxonomy. Pick the one you mean, then run again.</p>
       {mine.length > 0 && (
         <p className="text-sm" data-testid="applied-picks"><strong>Applied in these results ({mine.length}):</strong> {mine.map((m) => `${m.item} = ${m.label} (${suiteLabel(m.suite)})`).join('; ')}.</p>
@@ -119,126 +118,150 @@ function Unclear({ d, chosen, setChosen, onRerun, applied, busy }: { d: Discover
   )
 }
 
-function Details({ d }: { d: DiscoverResponse }) {
+function Section({ id, title, why, children, sectionRef }: { id: string; title: string; why: string; children: ReactNode; sectionRef?: RefObject<HTMLElement | null> }) {
   return (
-    <div className="space-y-8">
-      <section aria-label="Direct links" className="space-y-2">
-        <h4 className="text-base font-semibold">Direct links ({d.links.length})</h4>
-        {d.links.length === 0 ? <p className="text-sm text-muted-foreground">None found.</p> : (
-          <ul className="divide-y border-y">
-            {d.links.map((l, i) => (
-              <li key={i} className="flex flex-wrap items-center gap-x-2 py-1.5 text-sm">
-                <NodeLink id={l.a_id} label={l.a} className="font-medium hover:underline">{l.a}</NodeLink>
-                <ArrowRight className="size-3.5 text-muted-foreground" aria-hidden />
-                <NodeLink id={l.b_id} label={l.b} className="font-medium hover:underline">{l.b}</NodeLink>
-                <span className="text-xs text-muted-foreground">{l.relation}{l.strength ? `, ${l.strength}` : ''}{l.suite ? ` · ${suiteLabel(l.suite)}` : ''}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      <section aria-label="Connectors" className="space-y-2">
-        <h4 className="text-base font-semibold">Connectors ({d.connectors.length})</h4>
-        <ol className="divide-y border-y">
-          {d.connectors.map((c) => (
-            <li key={c.id} className="py-2 text-sm">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <NodeLink id={c.id} label={c.label} className="font-medium hover:underline">{c.label}</NodeLink>
-                <span className="text-xs text-muted-foreground">{c.kind} {'·'} {suiteLabel(c.suite)} {'·'} {c.item_count} items</span>
-                {c.broad && <Badge variant="outline">Broad</Badge>}
-                {c.tool_only && <Badge variant="outline">Tool only</Badge>}
-              </div>
-              <p className="mt-0.5 text-xs text-muted-foreground">{c.items.map((i) => i.item).join(', ')}</p>
-            </li>
-          ))}
-        </ol>
-      </section>
-    </div>
+    <section ref={sectionRef} aria-labelledby={id} className="space-y-3 scroll-mt-4">
+      <div>
+        <h3 id={id} className="text-lg font-semibold">{title}</h3>
+        <p className="max-w-2xl text-sm text-muted-foreground">{why}</p>
+      </div>
+      {children}
+    </section>
   )
 }
 
-function More({ d }: { d: DiscoverResponse }) {
-  const verdict = (v: string) => (v === 'confirmed' ? 'secondary' : v === 'unresolved' ? 'default' : 'outline')
+const FIRST = 8
+
+function Unexpected({ d }: { d: DiscoverResponse }) {
+  const all = unexpectedConnections(d)
+  const [open, setOpen] = useState(false)
+  if (all.length === 0) return <p className="text-sm text-muted-foreground">Nothing outside your list ties your items together yet. A wider breadth (Scope) looks further.</p>
   return (
-    <div className="space-y-8">
-      <section aria-label="Clusters" className="space-y-2">
-        <h4 className="text-base font-semibold">Clusters ({d.clusters.length})</h4>
-        {d.clusters.length === 0 && <p className="text-sm text-muted-foreground">None.</p>}
-        {d.clusters.map((c) => (
-          <div key={c.name} className="border-t pt-2 text-sm">
-            <p className="font-medium">{c.name} <span className="font-normal text-muted-foreground">({c.size} items)</span></p>
-            <p className="mt-1">{c.items.join(', ')}</p>
-            <p className="mt-1 text-xs text-muted-foreground">Held together by: {c.connectors.join(', ')}</p>
-          </div>
+    <>
+      <ol className="divide-y border-y">
+        {(open ? all : all.slice(0, FIRST)).map((c) => (
+          <li key={c.id} className="py-2 text-sm">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <NodeLink id={c.id} label={c.label} className="font-medium hover:underline">{c.label}</NodeLink>
+              <span className="text-xs text-muted-foreground">{c.kind} {'·'} {suiteLabel(c.suite)} {'·'} ties {c.item_count} of your items</span>
+              {c.broad && <Badge variant="outline">Broad group</Badge>}
+              {c.tool_only && <Badge variant="outline">Through tools only</Badge>}
+            </div>
+            <p className="mt-0.5 text-xs text-muted-foreground">{c.items.map((i) => i.item).join(', ')}</p>
+          </li>
         ))}
-      </section>
-      <section aria-label="Orphans" className="space-y-2">
-        <h4 className="text-base font-semibold">Orphans ({d.orphans.length})</h4>
-        {d.orphans.length === 0 ? <p className="text-sm text-muted-foreground">None: every item connects to another.</p> : (
-          <ul className="list-disc pl-5 text-sm">{d.orphans.map((o) => <li key={o.item}>{o.item}{o.routes_fully_checked ? '' : ' (not every route was checked)'}</li>)}</ul>
-        )}
-      </section>
-      <section aria-label="Guesses" className="space-y-2">
-        <h4 className="text-base font-semibold">Guesses you gave ({d.guesses.length})</h4>
-        {d.guesses.length === 0 ? <p className="text-sm text-muted-foreground">None.</p> : (
-          <ul className="divide-y border-y">
-            {d.guesses.map((g, i) => (
-              <li key={i} className="py-2 text-sm">
-                {g.item} {'→'} {g.related_to} <Badge variant={verdict(g.verdict)} className="ml-1">{g.verdict.replaceAll('_', ' ')}</Badge>
-                <span className="block text-xs text-muted-foreground">{g.detail}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </div>
+      </ol>
+      {all.length > FIRST && (
+        <Button size="sm" variant="ghost" onClick={() => setOpen(!open)} aria-expanded={open}>
+          {open ? 'Show fewer' : `Show all ${all.length}`}
+        </Button>
+      )}
+    </>
   )
 }
 
-function RoutesTab({ d }: { d: DiscoverResponse }) {
-  if (d.routes.length === 0) return <p className="text-sm text-muted-foreground">No routes between your items.</p>
+const VERDICT = {
+  confirmed: { label: 'Confirmed', variant: 'secondary' },
+  indirect: { label: 'Indirect', variant: 'outline' },
+  not_in_graph: { label: 'Not in the graph', variant: 'destructive' },
+  unresolved: { label: 'Could not check', variant: 'outline' },
+} as const
+
+function Assumptions({ d }: { d: DiscoverResponse }) {
+  if (d.guesses.length === 0)
+    return <p className="text-sm text-muted-foreground">You gave none. Attach a .csv with a <code>related_to</code> column (for example <code>data analyst,SQL</code>) to check what you assume.</p>
   return (
     <ul className="divide-y border-y">
-      {d.routes.map((r, i) => (
-        <li key={i} className="py-3">
-          <p className="mb-1.5 text-sm font-medium">{r.a} {'→'} {r.b} <span className="font-normal text-muted-foreground">{suiteLabel(r.suite)}</span></p>
-          <ol className="flex flex-wrap items-center gap-1.5" aria-label={`Route from ${r.a} to ${r.b}`}>
-            {r.stops.map((s, j) => (
-              <li key={s.id + j} className="flex items-center gap-1.5">
-                {j > 0 && <ArrowRight className="size-3.5 text-muted-foreground" aria-hidden />}
-                <NodeLink id={s.id} label={s.label} className="rounded-md border px-2 py-0.5 text-sm hover:bg-accent">{s.label}</NodeLink>
-              </li>
-            ))}
-          </ol>
-          <p className="mt-1.5 text-xs text-muted-foreground">{r.edges} steps{typeof r.score === 'number' ? ` · score ${r.score.toFixed(2)}` : ''}{r.reasons.length ? ` · ${r.reasons.join('; ')}` : ''}</p>
+      {d.guesses.map((g, i) => (
+        <li key={i} className="py-2 text-sm">
+          {g.item} {'↔'} {g.related_to} <Badge variant={VERDICT[g.verdict].variant} className="ml-1">{VERDICT[g.verdict].label}</Badge>
+          <span className="block text-xs text-muted-foreground">{g.detail}</span>
         </li>
       ))}
     </ul>
   )
 }
 
-function GraphTab({ d, memo, busy, onScope, graphRef }: { d: DiscoverResponse; memo: string; busy: boolean; onScope: (depth: number, breadth: number) => void; graphRef: RefObject<Graph3DHandle | null> }) {
+function Missing({ d }: { d: DiscoverResponse }) {
+  const unknown = d.items.filter((i) => i.not_in_any_taxonomy).map((i) => i.item)
+  return (
+    <dl className="space-y-2 text-sm">
+      <div>
+        <dt className="font-medium">Connected to nothing else on your list ({d.orphans.length})</dt>
+        <dd className="text-muted-foreground">{d.orphans.map((o) => `${o.item}${o.routes_fully_checked ? '' : ' (not every route was checked)'}`).join(', ') || 'None.'}</dd>
+      </div>
+      <div>
+        <dt className="font-medium">Not in any taxonomy ({unknown.length})</dt>
+        <dd className="text-muted-foreground">{unknown.join(', ') || 'None.'}</dd>
+      </div>
+    </dl>
+  )
+}
+
+function Groupings({ d }: { d: DiscoverResponse }) {
+  if (d.clusters.length === 0) return <p className="text-sm text-muted-foreground">No groups yet.</p>
+  return (
+    <div>
+      {d.clusters.map((c) => (
+        <div key={c.name} className="border-t py-2 text-sm">
+          <p className="font-medium">{c.name} <span className="font-normal text-muted-foreground">({c.size} items)</span></p>
+          <p className="mt-1">{c.items.join(', ')}</p>
+          <p className="mt-1 text-xs text-muted-foreground">Held together by: {c.connectors.join(', ')}</p>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** The stated ties between the user's own items, and the routes that join them. */
+function Between({ d }: { d: DiscoverResponse }) {
+  return (
+    <details className="border-y py-2">
+      <summary className="cursor-pointer select-none text-sm font-medium">
+        Between your own items <span className="font-normal text-muted-foreground">{d.links.length} direct {d.links.length === 1 ? 'link' : 'links'}, {d.routes.length} {d.routes.length === 1 ? 'route' : 'routes'}</span>
+      </summary>
+      <ul className="mt-2 divide-y">
+        {d.links.map((l, i) => (
+          <li key={i} className="flex flex-wrap items-center gap-x-2 py-1.5 text-sm">
+            <NodeLink id={l.a_id} label={l.a} className="font-medium hover:underline">{l.a}</NodeLink>
+            <ArrowRight className="size-3.5 text-muted-foreground" aria-hidden />
+            <NodeLink id={l.b_id} label={l.b} className="font-medium hover:underline">{l.b}</NodeLink>
+            <span className="text-xs text-muted-foreground">{l.relation}{l.strength ? `, ${l.strength}` : ''}{l.suite ? ` · ${suiteLabel(l.suite)}` : ''}</span>
+          </li>
+        ))}
+        {d.routes.map((r, i) => (
+          <li key={`r${i}`} className="py-2">
+            <p className="mb-1.5 text-sm font-medium">{r.a} {'→'} {r.b} <span className="font-normal text-muted-foreground">{suiteLabel(r.suite)}</span></p>
+            <ol className="flex flex-wrap items-center gap-1.5" aria-label={`Route from ${r.a} to ${r.b}`}>
+              {r.stops.map((s, j) => (
+                <li key={s.id + j} className="flex items-center gap-1.5">
+                  {j > 0 && <ArrowRight className="size-3.5 text-muted-foreground" aria-hidden />}
+                  <NodeLink id={s.id} label={s.label} className="rounded-md border px-2 py-0.5 text-sm hover:bg-accent">{s.label}</NodeLink>
+                </li>
+              ))}
+            </ol>
+            <p className="mt-1.5 text-xs text-muted-foreground">{r.edges} steps{typeof r.score === 'number' ? ` · score ${r.score.toFixed(2)}` : ''}{r.reasons.length ? ` · ${r.reasons.join('; ')}` : ''}</p>
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}
+
+function GraphTab({ d, memo, graphRef }: { d: DiscoverResponse; memo: string; graphRef: RefObject<Graph3DHandle | null> }) {
   const [full, setFull] = useState(false)
   const [sel, setSel] = useState<string | null>(null)
-  const [scopeOpen, setScopeOpen] = useState(false)
   const graph = useMemo(() => fromDiscover(d, full), [d, full])
-  const params = d.parameters as Params
   const head = (
     <>
-      <h2 className="font-serif text-[21px] font-semibold leading-tight">How your list connects</h2>
       <p className="text-[13px] text-muted-foreground">
-        <span data-testid="graph-counts">{graph.nodes.length} nodes, {graph.edges.length} links{full ? '' : `. Showing your items and the connectors; the full result has ${d.nodes.length} nodes.`}</span>{' '}
-        <Popover open={scopeOpen} onOpenChange={setScopeOpen}>
-          <PopoverTrigger className="rounded px-1 text-foreground hover:bg-muted aria-expanded:bg-muted">Scope</PopoverTrigger>
-          <PopoverContent><WalkForm label="Re-run market list" depth={params.depth} breadth={params.breadth} note="Your picks are kept." busy={busy} onRun={(depth, breadth) => { setScopeOpen(false); onScope(depth, breadth) }} /></PopoverContent>
-        </Popover>
+        <span data-testid="graph-counts">{graph.nodes.length} nodes, {graph.edges.length} links{full ? '' : `. Showing your items and the connectors; the full result has ${d.nodes.length} nodes.`}</span>
       </p>
       <label className="pointer-events-auto flex w-fit items-center gap-1.5 text-[13px] text-muted-foreground">
         <input type="checkbox" className="size-3.5 accent-foreground" checked={full} onChange={(e) => { setFull(e.target.checked); setSel(null) }} /> Show full graph
       </label>
     </>
   )
-  // Shorter than a map's stage: the result views sit above it.
   return <Stage3D key={String(full)} memo={`${memo}|${full}`} graph={graph} mode="market" selectedId={sel} onSelect={setSel} head={head} graphRef={graphRef} className="h-[max(26rem,calc(100svh-11rem))]" />
 }
 
@@ -251,12 +274,19 @@ function GraphTab({ d, memo, busy, onScope, graphRef }: { d: DiscoverResponse; m
  */
 export function DiscoverPanel({ artifact }: { artifact: Artifact }) {
   const run = artifact.discover
-  const [tab, setTab] = useState<'graph' | 'links' | 'more' | 'routes'>('graph')
+  const [scopeOpen, setScopeOpen] = useState(false)
+  const assumptions = useRef<HTMLElement>(null)
+  const toAssumptions = artifact.context?.focus === 'assumptions'
   const [chosen, setChosen] = useState<Pick[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const { requestComposer } = useWorkspace()
   const drawing = useRef<Graph3DHandle>(null)
+
+  // "Check our assumptions" opens on that section.
+  useEffect(() => {
+    if (toAssumptions) assumptions.current?.scrollIntoView({ block: 'start' })
+  }, [artifact.id, toAssumptions])
 
   if (!run) return <p className="text-sm text-muted-foreground">No data for this tab yet.</p>
   const d = run.output as unknown as DiscoverResponse
@@ -278,7 +308,7 @@ export function DiscoverPanel({ artifact }: { artifact: Artifact }) {
 
   const before = run.before as unknown as DiscoverResponse['summary'] | undefined
   const delta = before ? summaryDelta(before, d.summary) : null
-  const tabs = [['graph', 'Graph'], ['links', 'Links and connectors'], ['more', 'Clusters and gaps'], ['routes', `Routes (${d.routes.length})`]] as const
+  const params = d.parameters as Params
   // A re-run is a new graph: it assembles again.
   const key = `${run.picks.join(',')}|${JSON.stringify(d.parameters)}|${d.nodes.length}`
 
@@ -291,30 +321,44 @@ export function DiscoverPanel({ artifact }: { artifact: Artifact }) {
           { label: 'JSON', run: () => saveFile(artifact.title, 'json', toJson(d)) },
         ]}
       />
-      <div className="space-y-6">
-        {delta && (
-          <p role="status" data-testid="delta" className="border-l-2 border-foreground pl-3 text-sm font-medium">
-            {delta.length ? `Since the last run: ${delta.map((x) => `${x.label} ${x.before} → ${x.after}`).join(', ')}.` : 'Since the last run the totals did not change.'}
-          </p>
-        )}
-        <section aria-label="Details" className="space-y-4">
-          <TabList label="Result views" idPrefix="mt" value={tab} onChange={(t) => setTab(t as typeof tab)} tabs={tabs} />
+      <div className="space-y-8">
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-baseline gap-x-3">
+            <h2 className="font-serif text-[21px] font-semibold leading-tight">How your list connects</h2>
+            <Popover open={scopeOpen} onOpenChange={setScopeOpen}>
+              <PopoverTrigger className="rounded px-1 text-[13px] hover:bg-muted aria-expanded:bg-muted">Scope</PopoverTrigger>
+              <PopoverContent><WalkForm label="Re-run market list" depth={params.depth} breadth={params.breadth} note="Your picks are kept." busy={busy} onRun={(depth, breadth) => { setScopeOpen(false); void rerun(run.picks, { depth, breadth }) }} /></PopoverContent>
+            </Popover>
+          </div>
+          {delta && (
+            <p role="status" data-testid="delta" className="border-l-2 border-foreground pl-3 text-sm font-medium">
+              {delta.length ? `Since the last run: ${delta.map((x) => `${x.label} ${x.before} → ${x.after}`).join(', ')}.` : 'Since the last run the totals did not change.'}
+            </p>
+          )}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           {busy && <p role="status" className="text-sm text-muted-foreground">Running again{'\u2026'}</p>}
-          <div role="tabpanel" id={`mt-panel-${tab}`} aria-labelledby={`mt-tab-${tab}`} className={tab === 'graph' ? '!mt-0 pt-5' : undefined}>
-            {tab === 'links' && <Details d={d} />}
-            {tab === 'more' && <More d={d} />}
-            {tab === 'routes' && <RoutesTab d={d} />}
-            {tab === 'graph' && <GraphTab key={key} memo={`${artifact.id}|${key}`} d={d} busy={busy} onScope={(depth, breadth) => void rerun(run.picks, { depth, breadth })} graphRef={drawing} />}
-          </div>
-        </section>
-        <div className="space-y-3">
           <Summary d={d} />
           {d.input_notes.length > 0 && <p className="text-xs text-muted-foreground">{d.input_notes.join('; ')}</p>}
         </div>
+
+        <Section id="dx-unexpected" title="Unexpected connections" why="Things that are not on your list but tie several of your items together.">
+          <Unexpected key={key} d={d} />
+        </Section>
+        <Section id="dx-assumptions" title="Your assumptions checked" why="Each pair you said belongs together, looked up in the graph." sectionRef={assumptions}>
+          <Assumptions d={d} />
+        </Section>
+        <Section id="dx-gaps" title="Gaps" why="What the graph could not tie in, and the names that need your choice.">
+          <Missing d={d} />
+          <Unclear d={d} chosen={chosen} setChosen={setChosen} onRerun={() => void rerun(buildPicks(chosen))} applied={run.picks} busy={busy} />
+        </Section>
+        <Section id="dx-groups" title="Possible groupings" why="Groups the graph suggests, not a curriculum.">
+          <Groupings d={d} />
+        </Section>
+        <Section id="dx-graph" title="Graph" why={d.meaning}>
+          <Between d={d} />
+          <GraphTab key={key} memo={`${artifact.id}|${key}`} d={d} graphRef={drawing} />
+        </Section>
         <ItemsTable d={d} />
-        <Unclear d={d} chosen={chosen} setChosen={setChosen} onRerun={() => void rerun(buildPicks(chosen))} applied={run.picks} busy={busy} />
-        <p className="text-xs text-muted-foreground">{d.meaning}</p>
         <Button size="sm" variant="ghost" onClick={() => requestComposer('connect these: ')}>Start a new market list</Button>
       </div>
     </CanvasScope>

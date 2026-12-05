@@ -1,4 +1,4 @@
-import type { DiscoverSummary } from '@/api/types'
+import type { DiscoverResponse, DiscoverSummary } from '@/api/types'
 
 export const EXAMPLE_ITEMS = [
   'web developer',
@@ -45,4 +45,14 @@ const FIELDS: [keyof DiscoverSummary, string][] = [
 /** What changed between two runs, for the before/after line. Unchanged fields are left out. */
 export function summaryDelta(before: DiscoverSummary, after: DiscoverSummary) {
   return FIELDS.filter(([k]) => before[k] !== after[k]).map(([k, label]) => ({ label, before: before[k] as number, after: after[k] as number }))
+}
+
+/**
+ * Connectors that are not on the user's own list, the ones tying the most items first.
+ * The engine's order (broad and tool-only last) is kept within a tie.
+ */
+export function unexpectedConnections(d: Pick<DiscoverResponse, 'connectors' | 'items' | 'resolved'>): DiscoverResponse['connectors'] {
+  const ids = new Set(d.resolved.flatMap((r) => (r.id ? [r.id] : [])))
+  const names = new Set(d.items.map((i) => i.item.toLowerCase()))
+  return d.connectors.filter((c) => !ids.has(c.id) && !names.has(c.label.toLowerCase())).sort((a, b) => b.item_count - a.item_count)
 }
