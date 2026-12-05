@@ -89,6 +89,9 @@ export const api = {
   successors: (b: SuccessorsRequest, signal?: AbortSignal) => post<SuccessorsResponse>('/v1/capabilities/successors', b, signal),
   discover: (b: DiscoverRequest, signal?: AbortSignal) => post<DiscoverResponse>('/v1/capabilities/discover', b, signal),
 
+  // the same run as `discover`, as an Excel workbook
+  discoverExport: (b: DiscoverRequest) => call<Blob>('POST', '/v1/capabilities/discover/export', b, undefined, { blob: true, noFallback: true }),
+
   // what an attached file is; the file is read and not kept
   parseAttachment: (file: File) => call<AttachmentInfo>('POST', `/v1/capabilities/discover/parse?filename=${enc(file.name)}`, file, undefined, { noFallback: true }),
 

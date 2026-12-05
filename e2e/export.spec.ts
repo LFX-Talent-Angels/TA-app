@@ -131,6 +131,7 @@ test('a market list, a node card and a chat answer can be taken away', async ({ 
   await page.goto('/')
   await send(page, 'connect these: SQL, Python, statistics')
   await expect(canvas(page).getByTestId('graph-counts')).toBeVisible()
+  expect((await exportAs(page, /^Excel/)).name).toBe('market-list-7-items.xlsx')
   const csv = await exportAs(page, /^CSV/)
   expect(csv.name).toBe('market-list-7-items.csv')
   expect(csv.text).toContain('\r\nconnector,')

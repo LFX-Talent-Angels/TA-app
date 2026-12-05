@@ -14,7 +14,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { useWorkspace } from '@/components/workspace'
 import type { Artifact } from '@/lib/artifacts'
 import { artifacts } from '@/lib/artifacts'
-import { graphPng, marketCsv, saveFile, toJson } from '@/lib/export'
+import { download, fileName, graphPng, marketCsv, saveFile, toJson } from '@/lib/export'
 import { fromDiscover } from '@/lib/graph'
 import { buildPicks, summaryDelta, unexpectedConnections } from '@/lib/market'
 import { statusLabel, suiteLabel } from '@/lib/suites'
@@ -291,9 +291,14 @@ export function DiscoverPanel({ artifact }: { artifact: Artifact }) {
   if (!run) return <p className="text-sm text-muted-foreground">No data for this tab yet.</p>
   const d = run.output as unknown as DiscoverResponse
 
-  async function rerun(picks: string[], walk: { depth?: number; breadth?: number } = {}) {
+  /** The request that gives this result, for a re-run or an export. */
+  function request(picks: string[], walk: { depth?: number; breadth?: number } = {}): DiscoverRequest {
     const params = d.parameters as Params
-    const req: DiscoverRequest = { items: d.items.map((i) => ({ item: i.item, kind: i.kind, related_to: i.related_to })), picks, depth: walk.depth ?? params.depth, breadth: walk.breadth ?? params.breadth, suites: params.suites ?? undefined }
+    return { items: d.items.map((i) => ({ item: i.item, kind: i.kind, related_to: i.related_to })), picks, depth: walk.depth ?? params.depth, breadth: walk.breadth ?? params.breadth, suites: params.suites ?? undefined }
+  }
+
+  async function rerun(picks: string[], walk: { depth?: number; breadth?: number } = {}) {
+    const req = request(picks, walk)
     setBusy(true)
     setError(null)
     try {
@@ -316,6 +321,7 @@ export function DiscoverPanel({ artifact }: { artifact: Artifact }) {
     <CanvasScope>
       <ExportMenu
         items={() => [
+          { label: 'Excel (all sections)', run: async () => download(await api.discoverExport(request(run.picks)), fileName(artifact.title, 'xlsx')) },
           graphPng(drawing, artifact.title, d.nodes.map((n) => n.suite)),
           { label: 'CSV (items, links, connectors)', run: () => saveFile(artifact.title, 'csv', marketCsv(d)) },
           { label: 'JSON', run: () => saveFile(artifact.title, 'json', toJson(d)) },
