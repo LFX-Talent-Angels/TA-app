@@ -198,3 +198,25 @@ test.describe('reduced motion', () => {
     expect(style.animation).toBe('none')
   })
 })
+
+test('the header toggles the theme and the sidebar, and labels sample data', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.goto('/')
+  await expect(page.getByRole('link', { name: 'Sample data' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Switch to dark theme' }).click()
+  await expect(page.locator('html')).toHaveClass(/dark/)
+  await page.getByRole('button', { name: 'Switch to light theme' }).click()
+  await expect(page.locator('html')).not.toHaveClass(/dark/)
+
+  const rail = page.getByRole('complementary', { name: 'Rail' })
+  await page.getByRole('button', { name: 'Toggle sidebar' }).click()
+  await expect(rail).toBeHidden()
+  await page.keyboard.press('Control+k')
+  await expect(page.getByRole('dialog', { name: 'Search taxonomies' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.reload()
+  await expect(rail).toBeHidden()
+  await page.getByRole('button', { name: 'Toggle sidebar' }).click()
+  await expect(rail).toBeVisible()
+})

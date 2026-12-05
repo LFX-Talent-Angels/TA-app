@@ -6,6 +6,8 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   build: { manifest: true }, // read by scripts/check-bundle.mjs
+  // The API only accepts this origin: fail loudly rather than move to another port.
+  server: { port: 5173, strictPort: true },
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, 'src'),

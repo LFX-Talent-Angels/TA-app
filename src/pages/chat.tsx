@@ -165,7 +165,7 @@ function Answer({ turn, onPick, onSend, busy, last, artifactId }: { turn: Turn; 
       )}
       {artifactId && <SummaryCard id={artifactId} />}
       {r.results.length > 0 && <SuiteResults results={r.results} onPick={onPick} disabled={busy} />}
-      {r.pending === 'choice' && <p className="text-xs text-muted-foreground">Pick by typing its number, as in the terminal.</p>}
+      {r.pending === 'choice' && <p className="text-xs text-muted-foreground">Choose one above, or type its number.</p>}
       {last && r.pending === 'confirm' && (
         <div className="flex gap-2">
           <Button size="sm" variant="outline" onClick={() => onSend('yes')} disabled={busy}>Yes, start</Button>

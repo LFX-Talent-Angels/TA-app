@@ -83,6 +83,8 @@ async function chatReply(text: string): Promise<ChatResponse> {
     if (name === 'discover' || name === 'tag') return { ...base, kind: 'command', text: 'That reads a file on the server, so it is off in sample data.' }
     return { ...base, kind: 'command', text: `${t.split(' ')[0]} isn't a command. /help lists the ones I know.` }
   }
+  // A greeting must not come back as a list of jobs.
+  if (/^(hi|hello|hey)\b[\s!.]*$/i.test(t)) return { ...base, usage: null, text: 'Hello. This is sample data: only a few recorded examples work, such as “chef” or /map use object-oriented programming. For real answers, start the engine and turn sample data off.' }
   // The plain-language phrases the kernel routes to a capability without a slash command.
   const path = /^(?:path|roadmap) from (.+?) to (.+)$/i.exec(t)
   if (path && !/chef/i.test(t)) {

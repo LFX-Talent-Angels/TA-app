@@ -1,19 +1,17 @@
 import { useNavigate } from 'react-router'
-import { Brain, LogOut, Moon, Settings, Sun, Tags } from 'lucide-react'
+import { Brain, LogOut, Settings, Tags } from 'lucide-react'
 import { setProfile } from '@/api/profile'
 import { Avatar, useProfiles } from '@/components/profile-gate'
 import {
-  DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
   DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useWorkspace } from '@/components/workspace'
-import { useTheme } from '@/hooks/use-theme'
 import { RAIL_ITEM } from '@/lib/utils'
 
-/** The bottom of the rail: Your memory, Taxonomies, Settings and the theme. */
+/** The bottom of the rail: Your memory, Taxonomies and Settings. */
 export function ProfileMenu() {
   const { mode, current } = useProfiles()
-  const { theme, toggle } = useTheme()
   const { openTaxonomies } = useWorkspace()
   const navigate = useNavigate()
   const local = mode === 'local' && current !== null
@@ -33,9 +31,6 @@ export function ProfileMenu() {
         )}
         <DropdownMenuItem onSelect={openTaxonomies}><Tags aria-hidden /> Taxonomies</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => void navigate('/settings')}><Settings aria-hidden /> Settings</DropdownMenuItem>
-        <DropdownMenuCheckboxItem checked={theme === 'dark'} onCheckedChange={() => toggle()}>
-          {theme === 'dark' ? <Moon aria-hidden /> : <Sun aria-hidden />} Dark theme
-        </DropdownMenuCheckboxItem>
         {local && (
           <>
             <DropdownMenuSeparator />
