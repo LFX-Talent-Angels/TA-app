@@ -15,6 +15,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { useWorkspace } from '@/components/workspace'
 import { useHealth } from '@/hooks/use-health'
 import { artifacts, fromTurn } from '@/lib/artifacts'
+import { answerMarkdown } from '@/lib/export'
 import { suiteLabel } from '@/lib/suites'
 import { cn } from '@/lib/utils'
 
@@ -66,6 +67,24 @@ function Pending() {
   )
 }
 
+function CopyMarkdown({ text }: { text: () => string }) {
+  const [said, setSaid] = useState('')
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text())
+      setSaid('Copied')
+    } catch {
+      setSaid('The browser did not allow copying')
+    }
+    setTimeout(() => setSaid(''), 3000)
+  }
+  return (
+    <button type="button" onClick={() => void copy()} className="rounded px-1 hover:bg-muted hover:text-foreground">
+      <span aria-live="polite">{said || 'Copy as Markdown'}</span>
+    </button>
+  )
+}
+
 /** What the turn cost, behind a small `?`. */
 function Usage({ r }: { r: ChatResponse }) {
   if (!r.usage) return null
@@ -73,7 +92,7 @@ function Usage({ r }: { r: ChatResponse }) {
   const cost = r.usage.cost_usd as { total?: number }
   return (
     <Popover>
-      <PopoverTrigger aria-label="Usage for this answer" className="ml-auto size-5 shrink-0 rounded-full text-xs hover:bg-muted hover:text-foreground aria-expanded:bg-muted">?</PopoverTrigger>
+      <PopoverTrigger aria-label="Usage for this answer" className="size-5 shrink-0 rounded-full text-xs hover:bg-muted hover:text-foreground aria-expanded:bg-muted">?</PopoverTrigger>
       <PopoverContent align="end" className="w-64 text-[13px]">
         {g.calls ?? 0} model calls, {r.usage.graph.queries} graph queries in {Math.round(r.usage.graph.total_ms)} ms
         {typeof cost.total === 'number' ? `, cost $${cost.total.toFixed(4)}` : ''}.
@@ -119,10 +138,13 @@ function Answer({ turn, onPick, onSend, busy, last, artifactId }: { turn: Turn; 
 
   return (
     <div className="relative space-y-2.5 pl-6.5">
-      {(label || r.usage) && (
+      {(label || r.usage || r.text) && (
         <div className="flex min-h-5 items-center gap-2 text-xs text-muted-foreground">
           {label && <><SourceMark model={modelWritten} /><span>{label}</span></>}
-          <Usage r={r} />
+          <span className="ml-auto flex shrink-0 items-center gap-1">
+            {r.text && <CopyMarkdown text={() => answerMarkdown(label, r.text, r.results)} />}
+            <Usage r={r} />
+          </span>
         </div>
       )}
       {r.text && (

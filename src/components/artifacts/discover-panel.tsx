@@ -1,7 +1,9 @@
-import { useMemo, useState } from 'react'
-import { ArrowRight, Download, Loader2 } from 'lucide-react'
+import { useMemo, useRef, useState, type RefObject } from 'react'
+import { ArrowRight, Loader2 } from 'lucide-react'
 import { api } from '@/api/client'
 import type { DiscoverRequest, DiscoverResponse } from '@/api/types'
+import { ExportMenu } from '@/components/export-menu'
+import type { Graph3DHandle } from '@/components/graph-3d'
 import { CanvasScope, NodeLink } from '@/components/node-link'
 import { DisambiguationPicker } from '@/components/disambiguation-picker'
 import { WalkForm } from '@/components/scope-control'
@@ -13,8 +15,9 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { useWorkspace } from '@/components/workspace'
 import type { Artifact } from '@/lib/artifacts'
 import { artifacts } from '@/lib/artifacts'
+import { graphPng, marketCsv, saveFile, toJson } from '@/lib/export'
 import { fromDiscover } from '@/lib/graph'
-import { buildPicks, download, summaryDelta, toCsv } from '@/lib/market'
+import { buildPicks, summaryDelta } from '@/lib/market'
 import { statusLabel, suiteLabel } from '@/lib/suites'
 
 type Pick = { item: string; id: string }
@@ -214,7 +217,7 @@ function RoutesTab({ d }: { d: DiscoverResponse }) {
   )
 }
 
-function GraphTab({ d, memo, busy, onScope }: { d: DiscoverResponse; memo: string; busy: boolean; onScope: (depth: number, breadth: number) => void }) {
+function GraphTab({ d, memo, busy, onScope, graphRef }: { d: DiscoverResponse; memo: string; busy: boolean; onScope: (depth: number, breadth: number) => void; graphRef: RefObject<Graph3DHandle | null> }) {
   const [full, setFull] = useState(false)
   const [sel, setSel] = useState<string | null>(null)
   const [scopeOpen, setScopeOpen] = useState(false)
@@ -236,7 +239,7 @@ function GraphTab({ d, memo, busy, onScope }: { d: DiscoverResponse; memo: strin
     </>
   )
   // Shorter than a map's stage: the result views sit above it.
-  return <Stage3D key={String(full)} memo={`${memo}|${full}`} graph={graph} mode="market" selectedId={sel} onSelect={setSel} head={head} className="h-[max(26rem,calc(100svh-11rem))]" />
+  return <Stage3D key={String(full)} memo={`${memo}|${full}`} graph={graph} mode="market" selectedId={sel} onSelect={setSel} head={head} graphRef={graphRef} className="h-[max(26rem,calc(100svh-11rem))]" />
 }
 
 /**
@@ -253,6 +256,7 @@ export function DiscoverPanel({ artifact }: { artifact: Artifact }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const { requestComposer } = useWorkspace()
+  const drawing = useRef<Graph3DHandle>(null)
 
   if (!run) return <p className="text-sm text-muted-foreground">No data for this tab yet.</p>
   const d = run.output as unknown as DiscoverResponse
@@ -280,6 +284,13 @@ export function DiscoverPanel({ artifact }: { artifact: Artifact }) {
 
   return (
     <CanvasScope>
+      <ExportMenu
+        items={() => [
+          graphPng(drawing, artifact.title, d.nodes.map((n) => n.suite)),
+          { label: 'CSV (items, links, connectors)', run: () => saveFile(artifact.title, 'csv', marketCsv(d)) },
+          { label: 'JSON', run: () => saveFile(artifact.title, 'json', toJson(d)) },
+        ]}
+      />
       <div className="space-y-6">
         {delta && (
           <p role="status" data-testid="delta" className="border-l-2 border-foreground pl-3 text-sm font-medium">
@@ -294,15 +305,11 @@ export function DiscoverPanel({ artifact }: { artifact: Artifact }) {
             {tab === 'links' && <Details d={d} />}
             {tab === 'more' && <More d={d} />}
             {tab === 'routes' && <RoutesTab d={d} />}
-            {tab === 'graph' && <GraphTab key={key} memo={`${artifact.id}|${key}`} d={d} busy={busy} onScope={(depth, breadth) => void rerun(run.picks, { depth, breadth })} />}
+            {tab === 'graph' && <GraphTab key={key} memo={`${artifact.id}|${key}`} d={d} busy={busy} onScope={(depth, breadth) => void rerun(run.picks, { depth, breadth })} graphRef={drawing} />}
           </div>
         </section>
         <div className="space-y-3">
           <Summary d={d} />
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" onClick={() => download('market-list.json', JSON.stringify(d, null, 2), 'application/json')}><Download aria-hidden /> Download JSON</Button>
-            <Button size="sm" variant="outline" onClick={() => download('market-list.csv', toCsv(d), 'text/csv')}><Download aria-hidden /> Download CSV</Button>
-          </div>
           {d.input_notes.length > 0 && <p className="text-xs text-muted-foreground">{d.input_notes.join('; ')}</p>}
         </div>
         <ItemsTable d={d} />

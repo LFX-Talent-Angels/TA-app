@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { LocateFixed, Pause, Play, X, ZoomIn, ZoomOut } from 'lucide-react'
 import type { Graph3DHandle, Graph3DProps } from '@/components/graph-3d'
 import { GraphLegend } from '@/components/graph-legend'
@@ -43,11 +43,14 @@ interface Props {
   note?: string | null
   /** Sizes the stage where something sits above it. */
   className?: string
+  /** For the panel's export menu: null while the graph is not drawn. */
+  graphRef?: RefObject<Graph3DHandle | null>
 }
 
 /** A 3D graph, edge to edge, with its controls floating on it and the details over the right edge. */
-export function Stage3D({ graph, mode, memo, selectedId, onSelect, head, onExpand, expanding, note, className }: Props) {
-  const handle = useRef<Graph3DHandle>(null)
+export function Stage3D({ graph, mode, memo, selectedId, onSelect, head, onExpand, expanding, note, className, graphRef }: Props) {
+  const own = useRef<Graph3DHandle>(null)
+  const handle = graphRef ?? own
   const [focus, setFocus] = useState(true)
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set())
   const [listOpen, setListOpen] = useState(false)

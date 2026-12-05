@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { api } from '@/api/client'
 import type { MapResponse } from '@/api/types'
+import { ExportMenu } from '@/components/export-menu'
+import type { Graph3DHandle } from '@/components/graph-3d'
 import { CanvasScope } from '@/components/node-link'
 import { ScopeControl } from '@/components/scope-control'
 import { Stage3D } from '@/components/stage-3d'
@@ -10,6 +12,7 @@ import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import type { Artifact } from '@/lib/artifacts'
 import { artifacts } from '@/lib/artifacts'
+import { graphPng, mapCsv, saveFile, toJson } from '@/lib/export'
 import { fromMap, mergeGraph, type Graph } from '@/lib/graph'
 import { suitesParam, useScope } from '@/lib/scope'
 import { suiteLabel } from '@/lib/suites'
@@ -58,6 +61,7 @@ export function MapPanel({ artifact }: { artifact: Artifact }) {
   const { requestComposer } = useWorkspace()
   const [scopeOpen, setScopeOpen] = useState(false)
   const scopeRef = useRef<HTMLButtonElement>(null)
+  const drawing = useRef<Graph3DHandle>(null)
 
   const graph = useMemo(() => {
     const base = map ? fromMap(map) : EMPTY
@@ -104,6 +108,13 @@ export function MapPanel({ artifact }: { artifact: Artifact }) {
 
   return (
     <CanvasScope>
+      <ExportMenu
+        items={() => [
+          graphPng(drawing, artifact.title, graph.nodes.map((n) => n.suite)),
+          { label: 'CSV (one row per link)', run: () => saveFile(artifact.title, 'csv', mapCsv(graph)) },
+          { label: 'JSON', run: () => saveFile(artifact.title, 'json', toJson(map)) },
+        ]}
+      />
       <div className="space-y-4">
         {graph.nodes.length > 0 ? (
           <Stage3D
@@ -120,6 +131,7 @@ export function MapPanel({ artifact }: { artifact: Artifact }) {
             onExpand={(n) => void expand(n.id, n.level)}
             expanding={expanding !== null}
             note={note}
+            graphRef={drawing}
           />
         ) : (
           <div className="space-y-2">

@@ -6,6 +6,8 @@ interface Props extends Flow {
   /** What the drawing shows, for screen readers. */
   label: string
   selectedId?: string | null
+  /** Said under the drawing in an exported image. */
+  note?: string
   onSelect: (id: string, label: string) => void
 }
 
@@ -31,7 +33,7 @@ function Line({ dashed }: { dashed?: boolean }) {
 
 /** A left-to-right flow in plain SVG: solid where the taxonomy states the link, dashed where it
  *  is a Talent Angels rule. Every node is a button. */
-export function FlowView({ columns, edges, label, selectedId, onSelect }: Props) {
+export function FlowView({ columns, edges, label, selectedId, note, onSelect }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const [available, setAvailable] = useState(800)
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set())
@@ -57,7 +59,7 @@ export function FlowView({ columns, edges, label, selectedId, onSelect }: Props)
   return (
     <div className="space-y-4">
       <div ref={box} className="overflow-x-auto p-0.5">
-        <svg width={flow.width} height={flow.height} role="group" aria-label={label} className="block overflow-visible">
+        <svg data-flow data-note={note} width={flow.width} height={flow.height} role="group" aria-label={label} className="block overflow-visible">
           <g fill="none" className="stroke-muted-foreground" aria-hidden>
             {flow.wires.map((w) => (
               <path key={w.d} d={w.d} data-wire={w.stated ? 'stated' : 'policy'} strokeWidth={w.stated ? 1.5 : 1.1} strokeOpacity={w.stated ? 0.9 : 0.5} strokeDasharray={w.stated ? undefined : '4 4'} />

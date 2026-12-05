@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { SuccessorsResponse } from '@/api/types'
+import { ExportMenu } from '@/components/export-menu'
 import { FlowView } from '@/components/flow-view'
 import { GraphList } from '@/components/graph-list'
 import { CanvasScope } from '@/components/node-link'
@@ -9,8 +10,10 @@ import { SuiteStatus } from '@/components/suite-status'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useWorkspace } from '@/components/workspace'
 import { walkLabel, type Artifact } from '@/lib/artifacts'
+import { flowItems, saveFile, toJson, walkCsv, walkMarkdown } from '@/lib/export'
 import { walkFlow } from '@/lib/flow-layout'
 import { fromSuccessors } from '@/lib/graph'
+import { orderNote } from '@/lib/reasons'
 import { suitesParam } from '@/lib/scope'
 import { suiteLabel } from '@/lib/suites'
 import { cn } from '@/lib/utils'
@@ -64,6 +67,14 @@ export function SuccessorsPanel({ artifact, direction }: { artifact: Artifact; d
 
   return (
     <CanvasScope>
+      <ExportMenu
+        items={() => [
+          ...flowItems(stage.current, artifact.title, drawn.map(([k]) => k)),
+          { label: 'Markdown', run: () => saveFile(artifact.title, 'md', walkMarkdown(artifact.title, res)) },
+          { label: 'CSV (one row per link)', run: () => saveFile(artifact.title, 'csv', walkCsv(res)) },
+          { label: 'JSON', run: () => saveFile(artifact.title, 'json', toJson(res)) },
+        ]}
+      />
       <div ref={stage} onKeyDown={keys} className="relative -m-5 h-[calc(100svh-3rem)] overflow-hidden">
         <div className={cn('absolute inset-0 overflow-auto p-5', node && 'right-72')}>
           <div className="space-y-6">
@@ -101,7 +112,7 @@ export function SuccessorsPanel({ artifact, direction }: { artifact: Artifact; d
               onChangeScope={() => setScopeOpen(true)}
             />
             {graph.edges.length > 0 && <GraphList graph={graph} selectedId={selected} onSelect={setSelected} />}
-            <p className="text-xs text-muted-foreground">{res.meaning}</p>
+            <p className="text-xs text-muted-foreground">{orderNote(res.policy)} Solid links are stated by the taxonomy.</p>
           </div>
         </div>
         {node && (

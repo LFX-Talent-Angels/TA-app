@@ -18,6 +18,8 @@ export interface Graph3DHandle {
   reset: () => void
   /** Removes every pin and lays the graph out again. Only the user asks for this. */
   tidy: () => void
+  /** The current view at 2×, names included, for a PNG. */
+  snapshot: () => HTMLCanvasElement | null
 }
 
 export interface Graph3DProps {
@@ -418,7 +420,49 @@ function createScene(host: HTMLDivElement, props: () => Graph3DProps, select: (i
   controls.addEventListener('end', end)
   host.dataset.rotating = 'false'
 
+  /** The WebGL frame and the DOM names are two layers: draw both into one canvas. */
+  const snapshot = () => {
+    const renderer = fg.renderer()
+    const composer = fg.postProcessingComposer()
+    const ratio = renderer.getPixelRatio()
+    const draw = (r: number) => {
+      renderer.setPixelRatio(r)
+      composer.setPixelRatio(r)
+      composer.render()
+    }
+    const { w, h } = size()
+    const out = document.createElement('canvas')
+    out.width = w * 2
+    out.height = h * 2
+    const g = out.getContext('2d')!
+    g.fillStyle = cssColor('--background')
+    g.fillRect(0, 0, out.width, out.height)
+    draw(2)
+    g.drawImage(renderer.domElement, 0, 0, out.width, out.height)
+    draw(ratio)
+    g.scale(2, 2)
+    g.lineJoin = 'round'
+    g.lineWidth = 4
+    g.textBaseline = 'middle'
+    g.strokeStyle = cssColor('--background')
+    g.fillStyle = cssColor('--foreground')
+    for (const { sprite, label, el } of parts.values()) {
+      if (!label.visible || !sprite.visible) continue
+      const at = fg.graph2ScreenCoords(sprite.position.x, sprite.position.y, sprite.position.z)
+      const style = getComputedStyle(el)
+      const left = label.center.x === 1 // written on the left of its node
+      const pad = parseFloat(left ? el.style.paddingRight : el.style.paddingLeft) || 0
+      g.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+      g.textAlign = left ? 'right' : 'left'
+      const x = at.x + (left ? -pad : pad)
+      g.strokeText(el.textContent ?? '', x, at.y)
+      g.fillText(el.textContent ?? '', x, at.y)
+    }
+    return out
+  }
+
   const handle: Graph3DHandle = {
+    snapshot,
     zoom: (factor) => {
       const to = camera.position.clone().sub(controls.target).multiplyScalar(1 / factor).add(controls.target)
       fg.cameraPosition(to, controls.target.clone(), reduced() ? 0 : 200)
@@ -509,6 +553,7 @@ export default function Graph3D(props: Graph3DProps) {
     zoom: (f) => scene.current?.handle.zoom(f),
     reset: () => scene.current?.handle.reset(),
     tidy: () => scene.current?.handle.tidy(),
+    snapshot: () => scene.current?.handle.snapshot() ?? null,
   }), [])
 
   return <div ref={host} aria-hidden className="isolate h-full w-full cursor-grab active:cursor-grabbing" />

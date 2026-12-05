@@ -17,3 +17,6 @@ export function explainReason(tag: string): string {
 }
 
 export const explainReasons = (tags: string[]) => tags.map(explainReason).join('; ')
+
+/** The footnote on anything ordered: whose rule it is, in the app's words. */
+export const orderNote = (policy = 'learn-order-v1') => `Ordered by Talent Angels rule ${policy} over official taxonomy data.`

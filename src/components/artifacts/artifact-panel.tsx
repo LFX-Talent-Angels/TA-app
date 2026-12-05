@@ -1,9 +1,10 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { DiscoverPanel } from '@/components/artifacts/discover-panel'
 import { MapPanel } from '@/components/artifacts/map-panel'
 import { NodeCardPanel } from '@/components/artifacts/node-card-panel'
 import { PathPanel } from '@/components/artifacts/path-panel'
 import { SuccessorsPanel } from '@/components/artifacts/successors-panel'
+import { ExportSlot } from '@/components/export-menu'
 import { TabList } from '@/components/tab-list'
 import { artifacts, domKey, useArtifacts, type Artifact } from '@/lib/artifacts'
 
@@ -32,6 +33,8 @@ function Dispatch({ artifact }: { artifact: Artifact }) {
 export function ArtifactPanel({ start, end }: { start?: ReactNode; end?: ReactNode }) {
   const { open, active, activeId } = useArtifacts()
   const key = activeId ? domKey(activeId) : ''
+  // Where the active panel puts its Export menu.
+  const [exportSlot, setExportSlot] = useState<HTMLElement | null>(null)
 
   return (
     <div data-canvas-root tabIndex={-1} className="flex h-full min-h-0 flex-col outline-none">
@@ -49,6 +52,7 @@ export function ArtifactPanel({ start, end }: { start?: ReactNode; end?: ReactNo
             scroll
           />
         ) : <div className="flex-1" />}
+        <div ref={setExportSlot} className="flex shrink-0 items-center" />
         {end}
       </div>
       {open.length === 0 ? (
@@ -57,7 +61,7 @@ export function ArtifactPanel({ start, end }: { start?: ReactNode; end?: ReactNo
         </p>
       ) : (
         <div className="@container min-h-0 flex-1 overflow-auto p-5" role="tabpanel" id={`artifact-panel-${key}`} aria-labelledby={`artifact-tab-${key}`}>
-          {active && <div key={active.id} className="fade-in"><Dispatch artifact={active} /></div>}
+          {active && <div key={active.id} className="fade-in"><ExportSlot value={exportSlot}><Dispatch artifact={active} /></ExportSlot></div>}
         </div>
       )}
     </div>

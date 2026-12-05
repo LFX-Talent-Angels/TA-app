@@ -1,10 +1,13 @@
 import { api } from '@/api/client'
 import type { NodeRef } from '@/api/types'
+import { ExportMenu } from '@/components/export-menu'
 import { CanvasScope } from '@/components/node-link'
 import { NodeCard } from '@/components/node-card'
 import { Button } from '@/components/ui/button'
 import { useAsync } from '@/hooks/use-async'
 import type { Artifact } from '@/lib/artifacts'
+import { saveFile, toJson } from '@/lib/export'
+import { nodeHref } from '@/lib/suites'
 
 /**
  * Locate takes a node id as an exact hit, so the card (with its facts) and the links load in
@@ -53,6 +56,12 @@ export function NodeCardPanel({ artifact }: { artifact: Artifact }) {
     )
   return (
     <CanvasScope>
+      <ExportMenu
+        items={() => [
+          { label: 'Copy link', done: 'Link copied.', run: () => navigator.clipboard.writeText(new URL(nodeHref(node.id), location.origin).href) },
+          { label: 'JSON', run: () => saveFile(artifact.title, 'json', toJson({ node, map })) },
+        ]}
+      />
       <div className="space-y-4">
         {basic && <p role="note" className="border-l-2 border-foreground pl-3 text-sm">Only the basic record could be found for this node, so facts and description are not shown.</p>}
         <NodeCard node={node} cite={map.nodes.find((n) => n.id === id)?.cite} map={map} variant="panel" />
