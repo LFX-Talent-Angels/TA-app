@@ -79,7 +79,7 @@ export function MapPanel({ artifact }: { artifact: Artifact }) {
       const links = merged.edges.length - graph.edges.length
       setNote(merged.added || links ? `Added ${merged.added} nodes and ${links} links.` : 'Nothing new to add: those links are already on screen.')
     } catch (e) {
-      setNote(e instanceof Error ? e.message : 'Could not expand this node.')
+      setNote(`${e instanceof Error ? e.message : 'Could not expand this node.'} Try Expand again.`)
     } finally {
       setExpanding(null)
     }

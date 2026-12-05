@@ -280,6 +280,7 @@ export function DiscoverPanel({ artifact }: { artifact: Artifact }) {
   const [chosen, setChosen] = useState<Pick[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const failed = useRef<Parameters<typeof rerun> | null>(null)
   const { requestComposer } = useWorkspace()
   const drawing = useRef<Graph3DHandle>(null)
 
@@ -305,6 +306,7 @@ export function DiscoverPanel({ artifact }: { artifact: Artifact }) {
       const next = await api.discover(req)
       artifacts.setDiscoverRun(artifact.id, { output: next as unknown as Record<string, unknown>, picks, before: d.summary as unknown as Record<string, unknown> })
     } catch (e) {
+      failed.current = [picks, walk]
       setError(e instanceof Error ? e.message : 'Could not re-run the list.')
     } finally {
       setBusy(false)
@@ -341,7 +343,12 @@ export function DiscoverPanel({ artifact }: { artifact: Artifact }) {
               {delta.length ? `Since the last run: ${delta.map((x) => `${x.label} ${x.before} → ${x.after}`).join(', ')}.` : 'Since the last run the totals did not change.'}
             </p>
           )}
-          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          {error && (
+            <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive">
+              <span>{error}</span>
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => failed.current && void rerun(...failed.current)}>Retry</Button>
+            </div>
+          )}
           {busy && <p role="status" className="text-sm text-muted-foreground">Running again{'\u2026'}</p>}
           <Summary d={d} />
           {d.input_notes.length > 0 && <p className="text-xs text-muted-foreground">{d.input_notes.join('; ')}</p>}

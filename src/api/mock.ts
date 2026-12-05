@@ -310,8 +310,20 @@ function profileRoutes(method: string, path: string, body: unknown): unknown {
   throw new ApiError(404, 'no sample route')
 }
 
+/** Sample data can be told to fail a path, to see each screen's error state. */
+function failOnRequest(path: string) {
+  let fail: string | null = null
+  try {
+    fail = localStorage.getItem('ta.mockFail')
+  } catch {
+    /* no storage: nothing to fail */
+  }
+  if (fail && path.startsWith(fail)) throw new ApiError(500, 'The server failed (sample).')
+}
+
 export async function mockResponse(method: string, path: string, body?: unknown): Promise<unknown> {
   const key = `${method} ${path}`
+  failOnRequest(path)
   if (key === 'POST /v1/capabilities/discover/export') return new Blob(['sample workbook'])
   if (method === 'POST' && path.startsWith('/v1/capabilities/discover/parse')) return parseAttachment(path, body as Blob)
   if (path.startsWith('/v1/tag/projects')) return tagRoutes(method, path, body)

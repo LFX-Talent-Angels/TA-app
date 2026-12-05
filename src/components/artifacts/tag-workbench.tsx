@@ -69,6 +69,7 @@ export function TagWorkbench({ artifact }: { artifact: Artifact }) {
   const [table, setTable] = useState<{ suites: string[]; rows: TagRow[] } | null>(null)
   const [files, setFiles] = useState<TagFiles | null>(null)
   const [loadError, setLoadError] = useState('')
+  const [reload, setReload] = useState(0)
   const [suite, setSuite] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
   const [q, setQ] = useState('')
@@ -94,7 +95,7 @@ export function TagWorkbench({ artifact }: { artifact: Artifact }) {
     }, failed)
     api.tagFiles(id).then((f) => live && setFiles(f), failed)
     return () => { live = false }
-  }, [id, ctx.jobId, running])
+  }, [id, ctx.jobId, running, reload])
 
   const suites = table?.suites ?? []
   const shownSuites = suite && suites.includes(suite) ? [suite] : suites
@@ -291,7 +292,10 @@ export function TagWorkbench({ artifact }: { artifact: Artifact }) {
         </div>
       )}
       {(loadError || error || (tagged && job?.status === 'failed')) && (
-        <p role="alert" className="border-t px-5 py-2 text-[13px] text-destructive">{loadError || error || `The last run failed: ${job?.result?.error ?? 'no reason given'}`}</p>
+        <div role="alert" className="flex items-center gap-3 border-t px-5 py-2 text-[13px] text-destructive">
+          <p>{loadError || error || `The last run failed: ${job?.result?.error ?? 'no reason given'}`}</p>
+          {loadError && <Button size="sm" variant="outline" onClick={() => { setLoadError(''); setReload((n) => n + 1) }}>Retry</Button>}
+        </div>
       )}
 
       {tagged && (
