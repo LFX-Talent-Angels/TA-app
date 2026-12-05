@@ -1,4 +1,6 @@
-import type { KeyboardEvent } from 'react'
+import { useEffect, useRef, type KeyboardEvent } from 'react'
+import { X } from 'lucide-react'
+import { domKey as toDomKey } from '@/lib/artifacts'
 
 interface Props {
   label: string
@@ -6,34 +8,71 @@ interface Props {
   tabs: readonly (readonly [id: string, name: string])[]
   value: string
   onChange: (id: string) => void
+  /** Closable tabs (the canvas tab strip): renders an × per tab, calling this instead of
+   *  `onChange` for it. Closing the active tab is the caller's job (`onChange` is not called for
+   *  it); it decides what becomes active next. */
+  onClose?: (id: string) => void
+  /** Runs ids through `domKey` before using them in HTML ids. Artifact ids contain `:`, which is
+   *  not a safe `id` character; plain string ids (suite names, tab names) do not need this. */
+  domKey?: boolean
+  /** Scrolls the active tab into view when it changes, for a strip that can overflow. */
+  scroll?: boolean
 }
 
 /** Accessible tabs: one tab stop, arrow keys, Home and End. Panels use `${idPrefix}-panel-${id}`. */
-export function TabList({ label, idPrefix, tabs, value, onChange }: Props) {
-  function key(e: KeyboardEvent<HTMLDivElement>) {
+export function TabList({ label, idPrefix, tabs, value, onChange, onClose, domKey, scroll }: Props) {
+  const key = (id: string) => (domKey ? toDomKey(id) : id)
+  const activeRef = useRef<HTMLButtonElement | null>(null)
+
+  useEffect(() => {
+    if (scroll) activeRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [value, scroll])
+
+  function onKey(e: KeyboardEvent<HTMLDivElement>) {
     const ids = tabs.map((t) => t[0])
     const i = ids.indexOf(value)
+    if (e.key === 'Delete' && onClose) {
+      e.preventDefault()
+      const list = e.currentTarget
+      onClose(value)
+      requestAnimationFrame(() => list.querySelector<HTMLElement>('[role=tab][aria-selected=true]')?.focus())
+      return
+    }
     const next = e.key === 'ArrowRight' ? (i + 1) % ids.length : e.key === 'ArrowLeft' ? (i - 1 + ids.length) % ids.length : e.key === 'Home' ? 0 : e.key === 'End' ? ids.length - 1 : -1
     if (next < 0) return
     e.preventDefault()
     onChange(ids[next])
     e.currentTarget.querySelectorAll<HTMLElement>('[role=tab]')[next]?.focus()
   }
+
   return (
-    <div role="tablist" aria-label={label} onKeyDown={key} className="flex flex-wrap gap-1.5">
+    <div role="tablist" aria-label={label} onKeyDown={onKey} className="flex flex-wrap gap-1.5">
       {tabs.map(([id, name]) => (
         <button
           key={id}
+          ref={id === value ? activeRef : undefined}
           type="button"
           role="tab"
-          id={`${idPrefix}-tab-${id}`}
+          id={`${idPrefix}-tab-${key(id)}`}
           aria-selected={id === value}
-          aria-controls={`${idPrefix}-panel-${id}`}
+          aria-controls={`${idPrefix}-panel-${key(id)}`}
+          aria-keyshortcuts={onClose ? 'Delete' : undefined}
           tabIndex={id === value ? 0 : -1}
           onClick={() => onChange(id)}
-          className="rounded-md border px-3 py-1.5 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring aria-selected:border-primary aria-selected:bg-primary aria-selected:text-primary-foreground"
+          className="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring aria-selected:border-primary aria-selected:bg-primary aria-selected:text-primary-foreground"
         >
           {name}
+          {onClose && (
+            <span
+              aria-hidden
+              data-close={name}
+              title="Close (Delete)"
+              onClick={(e) => { e.stopPropagation(); onClose(id) }}
+              className="-mr-1.5 rounded p-0.5 hover:bg-foreground/20"
+            >
+              <X className="size-3.5" />
+            </span>
+          )}
         </button>
       ))}
     </div>

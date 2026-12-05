@@ -4,6 +4,7 @@ import { api } from '@/api/client'
 import { Button } from '@/components/ui/button'
 import { useProfiles } from '@/components/profile-gate'
 import { useAsync } from '@/hooks/use-async'
+import { artifacts } from '@/lib/artifacts'
 import { cn } from '@/lib/utils'
 
 interface Props {
@@ -27,6 +28,7 @@ export function ThreadList({ current, filter, refresh, onOpen }: Props) {
 
   async function remove(id: string) {
     await api.eraseSession(id).catch(() => undefined)
+    artifacts.forgetSession(id)
     setGone((g) => new Set(g).add(id))
     setConfirm(null)
     if (id === current) onOpen(null)

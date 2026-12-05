@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router'
-import { PanelRight, X } from 'lucide-react'
+import { Maximize2, Minimize2, PanelRight, X } from 'lucide-react'
+import { ArtifactPanel } from '@/components/artifacts/artifact-panel'
 import { Button } from '@/components/ui/button'
 import { CommandPalette } from '@/components/command-palette'
 import { HealthChip } from '@/components/health-chip'
 import { ProfileMenu } from '@/components/profile-menu'
-import { TabList } from '@/components/tab-list'
 import { TaxonomiesSheet } from '@/components/taxonomies-sheet'
 import { ThreadList } from '@/components/thread-list'
 import { useWorkspace, WorkspaceProvider } from '@/components/workspace'
 import { HealthProvider } from '@/hooks/use-health'
+import { cn } from '@/lib/utils'
 
 const MIN = 280
 const MAX = 900
@@ -29,10 +30,34 @@ function Brand() {
   )
 }
 
-/** The right-hand canvas: resizable, closable, with a tab strip. Empty until artifacts arrive. */
+/** The right-hand canvas: resizable, closable, and focusable (full-bleed, chat collapsed to a
+ *  rail). Renders whatever artifact tabs are open. */
 function CanvasPanel({ panelRef, onClose }: { panelRef: RefObject<HTMLElement | null>; onClose: () => void }) {
-  const [width, setWidth] = useState(360)
-  const [tab, setTab] = useState('canvas')
+  const { focusMode, setFocusMode } = useWorkspace()
+  const [width, setWidth] = useState(() => bound(520))
+  const focusToggleRef = useRef<HTMLButtonElement>(null)
+  const wasFocusMode = useRef(focusMode)
+
+  // Esc exits focus mode.
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (focusMode && e.key === 'Escape' && !document.querySelector('[role=dialog]')) {
+        e.preventDefault()
+        e.stopPropagation()
+        setFocusMode(false)
+      }
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [focusMode, setFocusMode])
+
+  // Focus moves into the canvas on entering focus mode and back to the toggle on leaving it.
+  useEffect(() => {
+    if (wasFocusMode.current === focusMode) return
+    wasFocusMode.current = focusMode
+    if (focusMode) panelRef.current?.focus()
+    else focusToggleRef.current?.focus()
+  }, [focusMode, panelRef])
 
   function drag(e: PointerEvent<HTMLDivElement>) {
     e.preventDefault()
@@ -61,31 +86,43 @@ function CanvasPanel({ panelRef, onClose }: { panelRef: RefObject<HTMLElement | 
       tabIndex={-1}
       aria-label="Canvas"
       data-testid="canvas"
-      className="canvas-panel relative flex shrink-0 flex-col border-l bg-card outline-none"
-      style={{ width }}
+      data-focus-mode={focusMode ? '' : undefined}
+      className={cn(
+        'canvas-panel relative flex flex-col border-l bg-card outline-none',
+        focusMode ? 'flex-1' : 'shrink-0',
+      )}
+      style={focusMode ? undefined : { width }}
     >
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Resize canvas"
-        aria-valuemin={MIN}
-        aria-valuemax={MAX}
-        aria-valuenow={width}
-        tabIndex={0}
-        onPointerDown={drag}
-        onKeyDown={keys}
-        className="absolute inset-y-0 left-0 z-10 w-1.5 -translate-x-1/2 cursor-col-resize touch-none rounded-full hover:bg-primary/40 focus-visible:bg-primary/60"
-      />
+      {!focusMode && (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize canvas"
+          aria-valuemin={MIN}
+          aria-valuemax={MAX}
+          aria-valuenow={width}
+          tabIndex={0}
+          onPointerDown={drag}
+          onKeyDown={keys}
+          className="absolute inset-y-0 left-0 z-10 w-1.5 -translate-x-1/2 cursor-col-resize touch-none rounded-full hover:bg-primary/40 focus-visible:bg-primary/60"
+        />
+      )}
       <div className="flex items-center gap-1 border-b p-2">
-        <div className="min-w-0 flex-1">
-          <TabList label="Canvas tabs" idPrefix="canvas" tabs={[['canvas', 'Canvas']]} value={tab} onChange={setTab} />
-        </div>
+        <div className="min-w-0 flex-1" />
+        <Button
+          ref={focusToggleRef}
+          variant="ghost"
+          size="icon-sm"
+          aria-label={focusMode ? 'Exit focus mode' : 'Focus mode'}
+          aria-pressed={focusMode}
+          onClick={() => setFocusMode(!focusMode)}
+        >
+          {focusMode ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
+        </Button>
         <Button variant="ghost" size="icon-sm" aria-label="Close canvas" onClick={onClose}><X aria-hidden /></Button>
       </div>
-      <div role="tabpanel" id="canvas-panel-canvas" aria-labelledby="canvas-tab-canvas" tabIndex={0} className="flex-1 overflow-auto p-4 outline-none">
-        <p className="text-sm text-muted-foreground">
-          Results will open here as tabs. For now they stay inline in the conversation.
-        </p>
+      <div className="min-h-0 flex-1">
+        <ArtifactPanel />
       </div>
     </aside>
   )
@@ -134,9 +171,10 @@ function Rail() {
 }
 
 function Shell() {
-  const { canvasOpen, toggleCanvas, closeCanvas, taxonomiesOpen, setTaxonomiesOpen, newChat } = useWorkspace()
+  const { canvasOpen, toggleCanvas, closeCanvas, focusMode, taxonomiesOpen, setTaxonomiesOpen, newChat } = useWorkspace()
   const toggleRef = useRef<HTMLButtonElement>(null)
   const canvasRef = useRef<HTMLElement>(null)
+  const opener = useRef<Element | null>(null)
   const wasOpen = useRef(canvasOpen)
 
   // Ctrl/Cmd + \ toggles the canvas; Ctrl/Cmd + N starts a new chat.
@@ -155,11 +193,12 @@ function Shell() {
     return () => window.removeEventListener('keydown', onKey)
   }, [toggleCanvas, newChat])
 
-  // Focus moves into the canvas when it opens and back to the toggle when it closes.
+  // Closing the canvas gives focus back to what had it when the canvas opened.
   useEffect(() => {
     if (wasOpen.current === canvasOpen) return
     wasOpen.current = canvasOpen
-    if (canvasOpen) canvasRef.current?.focus()
+    if (canvasOpen) opener.current = document.activeElement
+    else if (opener.current instanceof HTMLElement && opener.current.isConnected && opener.current !== document.body) opener.current.focus()
     else toggleRef.current?.focus()
   }, [canvasOpen])
 
@@ -171,7 +210,7 @@ function Shell() {
       <div className="flex h-svh overflow-hidden bg-background text-foreground">
         <Rail />
         <div className="flex min-w-0 flex-1">
-          <main id="main" tabIndex={-1} className="flex min-w-0 flex-1 flex-col outline-none">
+          <main id="main" tabIndex={-1} hidden={focusMode} inert={focusMode || undefined} className="flex min-w-0 flex-1 flex-col outline-none">
             <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
               <CommandPalette />
               <div className="ml-auto flex min-w-0 items-center gap-2">

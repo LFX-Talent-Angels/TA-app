@@ -113,9 +113,8 @@ test('Ctrl+\\ toggles the canvas, and it has a tab strip and a resize handle', a
   await page.keyboard.press('Control+Backslash')
   const canvas = page.getByTestId('canvas')
   await expect(canvas).toBeVisible()
-  await expect(canvas.getByRole('tab', { name: 'Canvas' })).toBeVisible()
-  await expect(canvas.getByRole('separator', { name: 'Resize canvas' })).toBeVisible()
-  await expect(canvas).toContainText('Results will open here as tabs')
+    await expect(canvas.getByRole('separator', { name: 'Resize canvas' })).toBeVisible()
+  await expect(canvas).toContainText('Nothing open yet')
 
   await page.keyboard.press('Control+Backslash')
   await expect(page.getByTestId('canvas')).toHaveCount(0)
@@ -172,14 +171,13 @@ test('the Taxonomies sheet keeps focus inside and gives it back', async ({ page 
   await expect(chip).toBeFocused()
 })
 
-test('chat: a /map turn draws inline and the URL becomes the conversation', async ({ page }) => {
+test('chat: a /map turn opens the canvas and the URL becomes the conversation', async ({ page }) => {
   await page.goto('/')
   await ask(page).fill('/map object-oriented programming')
   await ask(page).press('Enter')
   await expect(page).toHaveURL(/\/c\/mock-session$/)
-  const out = page.getByTestId('chat-output')
-  await expect(out.locator('canvas').first()).toBeVisible()
-  await expect(page.getByRole('log')).toContainText('nodes,')
+  await expect(page.getByTestId('canvas').locator('canvas').first()).toBeVisible()
+  await expect(page.getByTestId('artifact-card')).toContainText('21 nodes')
   if (shots) await page.screenshot({ path: `${shots}/redesign-p1-chat.png` })
 })
 

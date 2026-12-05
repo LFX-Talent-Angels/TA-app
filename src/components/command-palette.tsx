@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router'
 import { Command as CommandIcon, Search } from 'lucide-react'
 import { api } from '@/api/client'
 import type { AgentResult } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
-import { nodeHref, suiteLabel, warningLabel } from '@/lib/suites'
+import { useWorkspace } from '@/components/workspace'
+import { artifacts } from '@/lib/artifacts'
+import { suiteLabel, warningLabel } from '@/lib/suites'
 
 type Found = { status: 'idle' } | { status: 'loading'; q: string } | { status: 'error'; q: string; error: string } | { status: 'done'; q: string; results: AgentResult[] }
 
@@ -18,7 +19,7 @@ export function CommandPalette() {
   const [text, setText] = useState('')
   const [found, setFound] = useState<Found>({ status: 'idle' })
   const ctl = useRef<AbortController | null>(null)
-  const navigate = useNavigate()
+  const { openCanvas } = useWorkspace()
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -42,9 +43,11 @@ export function CommandPalette() {
     if (!o) change('')
   }
 
-  const go = (path: string) => {
+  /** A node result opens as a canvas tab, not a page: search is a way to inspect a node in place. */
+  const openNode = (id: string, label: string) => {
     close(false)
-    void navigate(path)
+    artifacts.openNode(id, label)
+    openCanvas({ focus: true })
   }
 
   async function search() {
@@ -101,7 +104,7 @@ export function CommandPalette() {
                 >
                   {r.nodes.length === 0 && <CommandItem disabled value={`none-${r.suite}`}>Nothing found in {suiteLabel(r.suite)}</CommandItem>}
                   {r.nodes.map((n) => (
-                    <CommandItem key={n.id} value={n.id} onSelect={() => go(nodeHref(n.id))}>
+                    <CommandItem key={n.id} value={n.id} onSelect={() => openNode(n.id, n.pref_label)}>
                       <span className="font-medium">{n.pref_label}</span>
                       <span className="ml-2 text-xs text-muted-foreground">
                         {n.kind}

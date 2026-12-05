@@ -72,6 +72,16 @@ async function chatReply(text: string): Promise<ChatResponse> {
     if (name === 'discover' || name === 'tag') return { ...base, kind: 'command', text: 'That reads a file on the server, so it is off in sample data.' }
     return { ...base, kind: 'command', text: `${t.split(' ')[0]} isn't a command. /help lists the ones I know.` }
   }
+  // The plain-language phrases the kernel routes to a capability without a slash command.
+  const path = /^(?:path|roadmap) from (.+?) to (.+)$/i.exec(t)
+  if (path && !/chef/i.test(t)) {
+    const output = await fx<Record<string, unknown>>('pathfind')
+    return { ...base, capability: 'pathfind', output, text: `Sample path from ${path[1]} to ${path[2]}.` }
+  }
+  if (/^connect these:/i.test(t)) {
+    const output = await fx<Record<string, unknown>>('disc-plain')
+    return { ...base, capability: 'discover', output, text: 'Sample market list: how your items connect in the graph.' }
+  }
   if (ID.test(t)) {
     const p = await pickedNode(t)
     return { ...base, text: p.answer, capability: 'locate', results: result(p), usage: p.usage }
@@ -143,6 +153,8 @@ const TURNS: Record<string, string[]> = {
   'ana-1': ['compare web developer and software developer in ESCO'],
   'ana-2': ['path from data analyst to data scientist'],
   'bo-1': ['what is the pay for midwives in BLS?'],
+  // Two artifacts in one conversation, for reload and `?a=` deep links.
+  'demo-canvas': ['/map use object-oriented programming', '/successors marketing principles'],
 }
 
 function profileRoutes(method: string, path: string, body: unknown): unknown {

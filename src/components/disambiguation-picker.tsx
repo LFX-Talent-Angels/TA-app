@@ -1,6 +1,6 @@
-import { Link } from 'react-router'
 import { ExternalLink } from 'lucide-react'
-import { suiteLabel, nodeHref } from '@/lib/suites'
+import { NodeLink } from '@/components/node-link'
+import { suiteLabel } from '@/lib/suites'
 
 export interface Candidate {
   id: string
@@ -47,9 +47,9 @@ export function DisambiguationPicker({ candidates, onPick, title, disabled, sele
                 {typeof c.confidence === 'number' ? ` · ${Math.round(c.confidence * 100)}%` : ''}
               </span>
             </button>
-            <Link to={nodeHref(c.id)} aria-label={`Open the card for ${c.label}`} className="rounded-md p-1.5 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+            <NodeLink id={c.id} label={c.label} aria-label={`Open the card for ${c.label}`} className="rounded-md p-1.5 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
               <ExternalLink className="size-4" aria-hidden />
-            </Link>
+            </NodeLink>
           </li>
         ))}
       </ul>

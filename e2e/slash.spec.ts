@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 
 const shots = process.env.SHOTS_DIR
 
-test('slash popup suggests a command, completes it, and a /map runs inline', async ({ page }) => {
+test('slash popup suggests a command, completes it, and a /map opens the canvas', async ({ page }) => {
   await page.goto('/')
   const ask = page.getByRole('combobox', { name: /Ask a question/ })
   await ask.fill('/ma')
@@ -17,9 +17,8 @@ test('slash popup suggests a command, completes it, and a /map runs inline', asy
 
   await ask.fill('/map use object-oriented programming --depth 2 --breadth 4')
   await ask.press('Enter')
-  const out = page.getByTestId('chat-output')
-  await expect(out.locator('canvas').first()).toBeVisible()
-  await expect(out).toContainText('map.json')
+  await expect(page.getByTestId('canvas').locator('canvas').first()).toBeVisible()
+  await expect(page.getByRole('log')).toContainText('map.json')
 })
 
 test('Esc closes the popup, arrows move, Tab completes', async ({ page }) => {

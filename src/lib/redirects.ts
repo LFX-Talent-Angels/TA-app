@@ -12,13 +12,15 @@ export const TAG_HINT = 'Tag against the taxonomies: attach a file, then ask me 
  */
 export function legacyTarget(pathname: string, params: URLSearchParams): string {
   const v = (k: string) => (params.get(k) ?? '').trim()
+  const flags = ['depth', 'breadth', 'suites'].filter((k) => v(k)).map((k) => ` --${k} ${v(k)}`).join('')
   switch (pathname) {
     case '/map':
-      return `/map ${v('start')}`.trim()
+      if (v('route_from') && v('route_to')) return `/map --route ${v('route_from')} | ${v('route_to')}${flags}`
+      return `/map ${v('start')}${flags}`.trim()
     case '/path':
       return `path from ${v('from')} to ${v('to')}`.trim()
     case '/next':
-      return `/successors ${v('skill')}`.trim()
+      return `/successors ${v('skill')}${flags}`.trim()
     case '/search':
       return v('q')
     case '/market':

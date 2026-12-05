@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import ReactMarkdown from 'react-markdown'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
-import { ArrowRight, Banknote, GitFork, Route, RotateCw, Search, Send, Square, Waypoints } from 'lucide-react'
+import { ArrowRight, Banknote, GitFork, Route, RotateCw, Search, Send, Square, Waypoints, X } from 'lucide-react'
 import { api } from '@/api/client'
 import type { ChatResponse, CommandInfo } from '@/api/types'
-import { ChatOutput } from '@/components/chat-output'
+import { SummaryCard } from '@/components/artifacts/summary-card'
 import type { Candidate } from '@/components/disambiguation-picker'
+import { CanvasScope } from '@/components/node-link'
 import { ModelDialog } from '@/components/model-settings'
 import { SuiteResults } from '@/components/suite-results'
 import { Badge } from '@/components/ui/badge'
@@ -13,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useWorkspace } from '@/components/workspace'
 import { useHealth } from '@/hooks/use-health'
+import { artifacts, fromTurn } from '@/lib/artifacts'
 import { suiteLabel } from '@/lib/suites'
 
 interface Turn {
@@ -24,6 +26,8 @@ interface Turn {
   status: 'pending' | 'done' | 'error'
   response?: ChatResponse
   error?: string
+  /** The artifact this turn opened or updated, if any. */
+  artifactId?: string
 }
 
 const EXAMPLES = [
@@ -35,12 +39,13 @@ const EXAMPLES = [
   { icon: GitFork, title: 'What comes next', text: '/successors marketing principles', blurb: 'What a skill leads to, with the taxonomy’s word kept apart from ours.' },
 ]
 
-const CHIPS = [
-  { label: 'Map', template: '/map ' },
-  { label: 'Path', template: 'path from ' },
-  { label: 'What comes next', template: '/successors ' },
-  { label: 'Market list', template: '/discover ' },
-  { label: 'Tag', template: '/tag ' },
+/** `text: null` leaves the composer alone: the chip only explains what is not here yet. */
+const CHIPS: { label: string; text: string | null; caret?: number; hint?: string }[] = [
+  { label: 'Map', text: '/map  --depth 2', caret: '/map '.length },
+  { label: 'Path', text: 'path from  to ', caret: 'path from '.length },
+  { label: 'What comes next', text: '/successors ' },
+  { label: 'Market list', text: 'connect these: ', hint: 'Paste your list, separated by commas. Attaching a file comes in a later phase.' },
+  { label: 'Tag', text: null, hint: 'Tagging needs a file. Attaching comes in a later phase.' },
 ]
 
 function Pending() {
@@ -83,7 +88,7 @@ function Markdown({ text }: { text: string }) {
   )
 }
 
-function Answer({ turn, onPick, onSend, busy, last }: { turn: Turn; onPick: (c: Candidate) => void; onSend: (t: string) => void; busy: boolean; last: boolean }) {
+function Answer({ turn, onPick, onSend, busy, last, artifactId }: { turn: Turn; onPick: (c: Candidate) => void; onSend: (t: string) => void; busy: boolean; last: boolean; artifactId?: string }) {
   const { health } = useHealth()
   const r = turn.response
   const text = r?.text ?? ''
@@ -103,7 +108,8 @@ function Answer({ turn, onPick, onSend, busy, last }: { turn: Turn; onPick: (c: 
         {label && <Badge variant={modelWritten ? 'secondary' : 'outline'} className="mb-1.5">{label}</Badge>}
         {text && <Markdown text={text} />}
       </div>
-      {r?.output && <ChatOutput capability={r.capability} output={r.output} files={r.files} />}
+      {artifactId && <SummaryCard id={artifactId} />}
+      {r && r.files.length > 0 && <p className="text-xs text-muted-foreground">Files on the server: {r.files.join(', ')}</p>}
       {r && r.results.length > 0 && <SuiteResults results={r.results} onPick={onPick} disabled={busy} />}
       {r && r.pending === 'choice' && <p className="text-xs text-muted-foreground">Pick by typing its number, as in the terminal.</p>}
       {last && r && r.pending === 'confirm' && (
@@ -143,9 +149,9 @@ function Landing({ onPick }: { onPick: (text: string) => void }) {
   )
 }
 
-function ChatView({ sessionId, initialDraft }: { sessionId: string | null; initialDraft: string }) {
+function ChatView({ sessionId, initialDraft, deepLink }: { sessionId: string | null; initialDraft: string; deepLink: string }) {
   const navigate = useNavigate()
-  const { refreshThreads, newChatVersion } = useWorkspace()
+  const { refreshThreads, newChatVersion, openCanvas, composerRequest, composerDone } = useWorkspace()
   const [turns, setTurns] = useState<Turn[]>([])
   const [draft, setDraft] = useState(initialDraft)
   const [loadingTurns, setLoadingTurns] = useState(false)
@@ -153,6 +159,8 @@ function ChatView({ sessionId, initialDraft }: { sessionId: string | null; initi
   const [cmds, setCmds] = useState<CommandInfo[]>([])
   const [active, setActive] = useState(0)
   const [dismissed, setDismissed] = useState(false)
+  const [chipHint, setChipHint] = useState<string | null>(null)
+  const [contextPill, setContextPill] = useState<{ nodeId: string; label: string } | null>(null)
   const nextId = useRef(1)
   const endRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -162,7 +170,20 @@ function ChatView({ sessionId, initialDraft }: { sessionId: string | null; initi
   const prefilled = useRef(initialDraft)
   const lastNewChat = useRef(newChatVersion)
   const activeSession = useRef<string | null>(sessionId)
+  const composerSeqSeen = useRef(0)
+  const deepLinkedFor = useRef<string | null | undefined>(undefined)
   const busy = turns.some((t) => t.status === 'pending')
+
+  // A deep link (?a=<artifactId>) opens that tab once the conversation it belongs to is on
+  // screen. Runs at most once per sessionId; unknown ids are ignored.
+  function applyDeepLink(forSessionId: string | null) {
+    if (deepLinkedFor.current === forSessionId) return
+    deepLinkedFor.current = forSessionId
+    if (!deepLink) return
+    if (!artifacts.getSnapshot().all.some((a) => a.id === deepLink)) return
+    artifacts.activate(deepLink)
+    openCanvas({ focus: false })
+  }
 
   // The URL decides which conversation is on screen.
   useEffect(() => {
@@ -170,17 +191,24 @@ function ChatView({ sessionId, initialDraft }: { sessionId: string | null; initi
     if (shownFor.current === sessionId) return
     shownFor.current = sessionId
     if (sessionId === null) {
+      artifacts.bindSession(null)
       setTurns([])
+      applyDeepLink(null)
       return
     }
     let live = true
+    let done = false
     setLoadingTurns(true)
     api.chatTurns(sessionId).then(
       (log) => {
         if (!live) return
+        done = true
+        artifacts.bindSession(sessionId, log.map((t) => ({ response: t.response })))
         // Every turn, slash commands included, with its full reply so results draw again.
-        setTurns(log.map((t) => ({ id: nextId.current++, question: t.text, shown: t.text, status: 'done' as const, response: t.response })))
+        setTurns(log.map((t, i) => ({ id: nextId.current++, question: t.text, shown: t.text, status: 'done' as const, response: t.response, artifactId: fromTurn(i, t.response)?.id })))
         setLoadingTurns(false)
+        if (artifacts.getSnapshot().open.length > 0) openCanvas({ focus: false })
+        applyDeepLink(sessionId)
       },
       (e: unknown) => {
         if (!live) return
@@ -188,8 +216,11 @@ function ChatView({ sessionId, initialDraft }: { sessionId: string | null; initi
         setLoadingTurns(false)
       },
     )
-    return () => { live = false }
-  }, [sessionId])
+    return () => {
+      live = false
+      if (!done) shownFor.current = null
+    }
+  }, [sessionId, openCanvas])
 
   // A redirect or a link can bring a prefill with it; only a new chat takes it.
   useEffect(() => {
@@ -206,6 +237,8 @@ function ChatView({ sessionId, initialDraft }: { sessionId: string | null; initi
     prefilled.current = ''
     setTurns([])
     setDraft('')
+    setContextPill(null)
+    setChipHint(null)
   }, [newChatVersion])
 
   // The slash-command list, fetched the first time a line starts with "/".
@@ -236,15 +269,20 @@ function ChatView({ sessionId, initialDraft }: { sessionId: string | null; initi
         // The route change must not reload the turns we are about to draw.
         shownFor.current = sid
         void navigate(`/c/${encodeURIComponent(sid)}`, { replace: true })
+        artifacts.bindSession(sid)
       }
       const response = await api.chat({ text: question, session_id: sid })
+      // The user may have switched conversation while this ran: it is not the one on screen now.
+      if (activeSession.current !== sid) return refreshThreads()
       if (response.session_id !== sid) {
         sid = response.session_id
         activeSession.current = sid
         shownFor.current = sid
         void navigate(`/c/${encodeURIComponent(sid)}`, { replace: true })
       }
-      patch(id, { status: 'done', response })
+      const a = artifacts.addFromTurn(id, response)
+      patch(id, { status: 'done', response, artifactId: a?.id })
+      if (a) openCanvas({ focus: false })
       refreshThreads()
       if (response.request) setDialog(response.request)
     } catch (e) {
@@ -257,27 +295,53 @@ function ChatView({ sessionId, initialDraft }: { sessionId: string | null; initi
     if (sid) void api.cancelChat(sid).catch(() => undefined)
   }
 
-  // Esc stops a running turn, like in the terminal.
+  // Esc stops a running turn, like in the terminal. Does not fire when focus mode's own Esc
+  // handler (capture phase) already claimed the key.
   useEffect(() => {
     if (!busy) return
-    const onKey = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') stop() }
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.defaultPrevented) return
+      if (e.key === 'Escape') stop()
+    }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   })
+
+  // A request from elsewhere (a node card's "tell me more", say) fills in or sends the composer.
+  useEffect(() => {
+    if (!composerRequest || composerRequest.seq === composerSeqSeen.current) return
+    composerSeqSeen.current = composerRequest.seq
+    composerDone()
+    const { text, send: shouldSend, context } = composerRequest
+    setDraft(text)
+    setContextPill(context ?? null)
+    requestAnimationFrame(() => {
+      inputRef.current?.focus()
+      inputRef.current?.setSelectionRange(text.length, text.length)
+    })
+    if (shouldSend && !busy) {
+      setDraft('')
+      void send(text)
+    }
+  }, [composerRequest?.seq])
 
   function submit(e: FormEvent) {
     e.preventDefault()
     const q = draft.trim()
     if (!q || busy) return
     setDraft('')
-    void send(q)
+    setContextPill(null)
+    setChipHint(null)
+    // /v1/chat has no context field; it reads a node id as an exact hit, so send that.
+    void send(contextPill && q === `tell me about ${contextPill.label}` ? contextPill.nodeId : q, q)
   }
 
-  function prefill(text: string) {
+  function prefill(text: string, caret = text.length) {
     setDraft(text)
     setActive(0)
     setDismissed(false)
     inputRef.current?.focus()
+    requestAnimationFrame(() => inputRef.current?.setSelectionRange(caret, caret))
   }
 
   function complete(c: CommandInfo) {
@@ -309,6 +373,7 @@ function ChatView({ sessionId, initialDraft }: { sessionId: string | null; initi
 
   return (
     <div className="flex flex-1 flex-col">
+      <CanvasScope>
       <div role="log" aria-live="polite" aria-label="Conversation" className="flex-1 space-y-6">
         {loadingTurns && <p role="status" className="text-sm text-muted-foreground">Loading the conversation{'…'}</p>}
         {empty && sessionId === null && <Landing onPick={prefill} />}
@@ -332,6 +397,7 @@ function ChatView({ sessionId, initialDraft }: { sessionId: string | null; initi
                 turn={t}
                 busy={busy}
                 last={i === turns.length - 1}
+                artifactId={t.artifactId}
                 onSend={(x) => void send(x)}
                 onPick={(c: Candidate) => void send(c.id, `${c.label} (${c.suite ? suiteLabel(c.suite) : c.kind})`)}
               />
@@ -340,16 +406,26 @@ function ChatView({ sessionId, initialDraft }: { sessionId: string | null; initi
         ))}
         <div ref={endRef} />
       </div>
+      </CanvasScope>
 
       <form onSubmit={submit} className="sticky bottom-0 z-10 -mx-5 mt-6 border-t bg-background/95 px-5 py-3 backdrop-blur">
         <div className="space-y-2">
           <ul aria-label="Command templates" className="flex flex-wrap gap-1.5">
             {CHIPS.map((c) => (
               <li key={c.label}>
-                <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => prefill(c.template)}>{c.label}</Button>
+                <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => { setChipHint(c.hint ?? null); if (c.text !== null) prefill(c.text, c.caret) }}>{c.label}</Button>
               </li>
             ))}
           </ul>
+          {chipHint && <p role="status" className="text-xs text-muted-foreground" data-testid="chip-hint">{chipHint}</p>}
+          {contextPill && (
+            <div className="flex w-fit items-center gap-1.5 rounded-full border bg-muted px-2.5 py-1 text-xs" data-testid="context-pill">
+              <span>Context: {contextPill.label}</span>
+              <button type="button" aria-label="Clear context" onClick={() => setContextPill(null)} className="rounded-full p-0.5 hover:bg-background">
+                <X className="size-3" aria-hidden />
+              </button>
+            </div>
+          )}
           <div className="relative flex gap-2">
             {popupOpen && (
               <ul id="slash-list" role="listbox" aria-label="Commands" className="absolute bottom-full left-0 mb-2 max-h-72 w-full max-w-xl overflow-auto rounded-lg border bg-popover p-1 shadow-md">
@@ -378,7 +454,12 @@ function ChatView({ sessionId, initialDraft }: { sessionId: string | null; initi
               aria-autocomplete="list"
               aria-activedescendant={popupOpen && matches[active] ? `slash-${matches[active].name}` : undefined}
               value={draft}
-              onChange={(e) => { setDraft(e.target.value); setActive(0); setDismissed(false) }}
+              onChange={(e) => {
+                setDraft(e.target.value)
+                setActive(0)
+                setDismissed(false)
+                if (contextPill && e.target.value !== `tell me about ${contextPill.label}`) setContextPill(null)
+              }}
               onKeyDown={keys}
               placeholder="Ask about a job or skill, or type / for commands…"
               autoComplete="off"
@@ -409,5 +490,11 @@ export function Chat() {
   const { pathname } = useLocation()
   const [params] = useSearchParams()
   const match = /^\/c\/([^/]+)\/?$/.exec(pathname)
-  return <ChatView sessionId={match ? decodeURIComponent(match[1]) : null} initialDraft={params.get('q') ?? ''} />
+  return (
+    <ChatView
+      sessionId={match ? decodeURIComponent(match[1]) : null}
+      initialDraft={params.get('q') ?? ''}
+      deepLink={params.get('a') ?? ''}
+    />
+  )
 }

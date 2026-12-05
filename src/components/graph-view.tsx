@@ -12,8 +12,6 @@ interface Props {
   selectedId: string | null
   onSelect: (id: string | null) => void
   label: string
-  /** A shorter canvas, for graphs shown inside the chat. */
-  compact?: boolean
 }
 
 // Cytoscape cannot parse oklch(), so each theme colour is read from its CSS variable and
@@ -88,7 +86,7 @@ function edgeDef(e: GEdge): ElementDefinition {
  * added in place; the first batch is laid out, later batches are placed around the node they hang
  * from so what is already on screen does not move. To draw a different graph, change the `key`.
  */
-export function GraphView({ nodes, edges, layout, selectedId, onSelect, label, compact }: Props) {
+export function GraphView({ nodes, edges, layout, selectedId, onSelect, label }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const cy = useRef<Core | null>(null)
   const select = useEffectEvent(onSelect)
@@ -103,7 +101,15 @@ export function GraphView({ nodes, edges, layout, selectedId, onSelect, label, c
     // Dark mode flips the CSS variables: restyle.
     const mo = new MutationObserver(() => c.style(makeStyle()))
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+    // The canvas panel can change size (the splitter, focus mode, the window), which cytoscape
+    // does not notice on its own: nudge it to re-measure its container and refit.
+    const ro = new ResizeObserver(() => {
+      c.resize()
+      c.animate({ fit: { eles: c.elements(), padding: 30 } }, { duration: 0 })
+    })
+    if (host.current) ro.observe(host.current)
     return () => {
+      ro.disconnect()
       mo.disconnect()
       c.destroy()
       cy.current = null
@@ -131,7 +137,7 @@ export function GraphView({ nodes, edges, layout, selectedId, onSelect, label, c
       const isTree = layout === 'breadthfirst'
       c.layout(
         (isTree
-          ? { name: 'breadthfirst', roots: c.nodes().filter((n) => nodes.find((x) => x.id === n.id())?.isStart === true), directed: true, padding: 30, spacingFactor: 1.15, animate: false }
+          ? { name: 'breadthfirst', roots: c.nodes().filter((n) => nodes.find((x) => x.id === n.id())?.isStart === true), directed: true, padding: 30, spacingFactor: 1.15, nodeDimensionsIncludeLabels: true, animate: false }
           : { name: 'concentric', concentric: (n) => 100 - Number(n.data('level')), levelWidth: () => 1, minNodeSpacing: 30, padding: 30, spacingFactor: 1.15, animate: false }) as LayoutOptions,
       ).run()
     } else {
@@ -151,6 +157,7 @@ export function GraphView({ nodes, edges, layout, selectedId, onSelect, label, c
         })
       }
     }
+    if (!first && !reduceMotion()) for (const n of fresh) c.getElementById(n.id).style('opacity', 0).animate({ style: { opacity: 1 } }, { duration: 200, complete: () => { c.getElementById(n.id).removeStyle('opacity') } })
     c.animate({ fit: { eles: c.elements(), padding: 30 } }, { duration: reduceMotion() ? 0 : 250 })
   }, [nodes, edges, layout])
 
@@ -168,7 +175,12 @@ export function GraphView({ nodes, edges, layout, selectedId, onSelect, label, c
 
   return (
     <div className="relative">
-      <div ref={host} role="img" aria-label={label} className={compact ? "h-72 w-full rounded-lg border bg-card" : "h-[26rem] w-full rounded-lg border bg-card md:h-[34rem]"} />
+      <div
+        ref={host}
+        role="img"
+        aria-label={label}
+        className="h-96 w-full rounded-lg border bg-card"
+      />
       <div className="absolute right-2 top-2 flex flex-col gap-1">
         <Button size="icon-sm" variant="outline" aria-label="Fit graph to view" onClick={() => cy.current?.animate({ fit: { eles: cy.current.elements(), padding: 30 } }, { duration: 150 })}>
           <Maximize2 />

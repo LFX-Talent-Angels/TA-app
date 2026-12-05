@@ -14,7 +14,7 @@ test('chat answers, shows node chips, and resolves an ambiguous match with the p
   const log = page.getByRole('log', { name: 'Conversation' })
   await expect(log).toContainText('ESCO: chef')
   await expect(log.getByText('From the graph').first()).toBeVisible()
-  await expect(log.getByRole('link', { name: /^chef Occupation/ })).toBeVisible()
+  await expect(log.getByRole('button', { name: /^chef Occupation/ })).toBeVisible()
   await expect(log.getByTestId('suite-results').getByText('No match', { exact: true })).toBeVisible()
 
   await expect(log.getByText('Pick by typing its number')).toBeVisible()
@@ -24,7 +24,7 @@ test('chat answers, shows node chips, and resolves an ambiguous match with the p
     await page.evaluate(() => window.scrollTo(0, 0))
     await page.screenshot({ path: `${shots}/chat.png` })
   }
-  await picker.getByRole('button', { name: /Chefs and Head Cooks/ }).click()
+  await picker.getByRole('button', { name: /^Chefs and Head Cooks/ }).click()
 
   await expect(log.getByText('Chefs and Head Cooks (BLS)')).toBeVisible()
   await expect(log).toContainText('BLS: Chefs and Head Cooks (Occupation, confidence 100%)')
