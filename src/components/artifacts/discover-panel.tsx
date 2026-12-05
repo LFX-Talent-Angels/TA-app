@@ -16,10 +16,20 @@ import type { Artifact } from '@/lib/artifacts'
 import { artifacts } from '@/lib/artifacts'
 import { download, fileName, graphPng, marketCsv, saveFile, toJson } from '@/lib/export'
 import { fromDiscover } from '@/lib/graph'
-import { buildPicks, summaryDelta, unexpectedConnections } from '@/lib/market'
+import { buildPicks, guessDetail, summaryDelta, unexpectedConnections } from '@/lib/market'
 import { statusLabel, suiteLabel } from '@/lib/suites'
 
 type Pick = { item: string; id: string }
+
+/** Scrolls the panel to `el`. `scrollIntoView` would also scroll the whole app frame. */
+function scrollInPanel(el: HTMLElement) {
+  for (let box = el.parentElement; box; box = box.parentElement) {
+    if (/(auto|scroll)/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight) {
+      box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top
+      return
+    }
+  }
+}
 type Params = { depth?: number; breadth?: number; suites?: string[] | null }
 
 function Summary({ d }: { d: DiscoverResponse }) {
@@ -175,7 +185,7 @@ function Assumptions({ d }: { d: DiscoverResponse }) {
       {d.guesses.map((g, i) => (
         <li key={i} className="py-2 text-sm">
           {g.item} {'↔'} {g.related_to} <Badge variant={VERDICT[g.verdict].variant} className="ml-1">{VERDICT[g.verdict].label}</Badge>
-          <span className="block text-xs text-muted-foreground">{g.detail}</span>
+          <span className="block text-xs text-muted-foreground">{guessDetail(g.detail)}</span>
         </li>
       ))}
     </ul>
@@ -286,7 +296,7 @@ export function DiscoverPanel({ artifact }: { artifact: Artifact }) {
 
   // "Check our assumptions" opens on that section.
   useEffect(() => {
-    if (toAssumptions) assumptions.current?.scrollIntoView({ block: 'start' })
+    if (toAssumptions && assumptions.current) scrollInPanel(assumptions.current)
   }, [artifact.id, toAssumptions])
 
   if (!run) return <p className="text-sm text-muted-foreground">No data for this tab yet.</p>

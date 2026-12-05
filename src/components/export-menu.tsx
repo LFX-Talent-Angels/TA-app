@@ -19,6 +19,7 @@ function Items({ items, say }: { items: () => ExportItem[]; say: (text: string) 
       className="flex-col items-start gap-0 px-2 py-1.5"
       onSelect={async () => {
         try {
+          say('Preparing…') // a workbook can take as long as the run itself
           await item.run()
           say(item.done ?? '')
         } catch (e) {
@@ -40,7 +41,7 @@ export function ExportMenu({ items }: { items: () => ExportItem[] }) {
   if (!slot) return null
   const say = (text: string) => {
     setSaid(text)
-    if (text) setTimeout(() => setSaid(''), 4000)
+    if (text && text !== 'Preparing…') setTimeout(() => setSaid(''), 4000)
   }
   return createPortal(
     <>

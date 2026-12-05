@@ -1,4 +1,5 @@
 import type { DiscoverResponse, DiscoverSummary } from '@/api/types'
+import { suiteLabel } from './suites'
 
 export const EXAMPLE_ITEMS = [
   'web developer',
@@ -56,3 +57,6 @@ export function unexpectedConnections(d: Pick<DiscoverResponse, 'connectors' | '
   const names = new Set(d.items.map((i) => i.item.toLowerCase()))
   return d.connectors.filter((c) => !ids.has(c.id) && !names.has(c.label.toLowerCase())).sort((a, b) => b.item_count - a.item_count)
 }
+
+/** The engine's reason for a verdict, with taxonomy names as the app writes them. */
+export const guessDetail = (detail: string) => detail.replace(/\b(esco|onet|sfia|bls|jobtech)\b/g, (id) => suiteLabel(id)).replace(/\bedges?\b/g, (e) => (e === 'edge' ? 'step' : 'steps'))
