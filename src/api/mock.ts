@@ -64,12 +64,11 @@ async function chatReply(text: string): Promise<ChatResponse> {
     if (name === 'help') return { ...base, kind: 'command', text: (await fx<{ help: string }>('chat-help')).help }
     if (name === 'connect' || name === 'login') return { ...base, kind: 'command', request: 'login' }
     if (name === 'model') return { ...base, kind: 'command', request: 'model_pick' }
-    if (name === 'map' || name === 'successors' || name === 'roadmap') {
+    if (name === 'map' || name === 'successors' || name === 'predecessors' || name === 'roadmap') {
       const output = (await fx<Record<string, unknown>>(name === 'map' ? (arg.includes('--route') ? 'map-route' : 'map') : name)) as Record<string, unknown>
       const files = name === 'map' ? ['map.json', 'map.html'] : [`${name}.json`, `${name}.html`]
       return { ...base, kind: 'capability', capability: name, output, files, usage: null, text: `Sample ${name} for "${arg}". The full result is in the canvas.` }
     }
-    if (name === 'predecessors') return { ...base, kind: 'command', text: 'Sample data has no example of what comes before a skill yet.' }
     if (name === 'discover' || name === 'tag') return { ...base, kind: 'command', text: 'That reads a file on the server, so it is off in sample data.' }
     return { ...base, kind: 'command', text: `${t.split(' ')[0]} isn't a command. /help lists the ones I know.` }
   }
@@ -78,6 +77,11 @@ async function chatReply(text: string): Promise<ChatResponse> {
   if (path && !/chef/i.test(t)) {
     const output = await fx<Record<string, unknown>>('pathfind')
     return { ...base, capability: 'pathfind', output, text: `Sample path from ${path[1]} to ${path[2]}.` }
+  }
+  const before = /^(?:what comes before|what do i need before|prerequisites of) (.+?)\??$/i.exec(t)
+  if (before) {
+    const output = await fx<Record<string, unknown>>('predecessors')
+    return { ...base, capability: 'predecessors', output, text: `Sample predecessors for "${before[1]}". The full result is in the canvas.` }
   }
   if (/^connect these:/i.test(t)) {
     const output = await fx<Record<string, unknown>>('disc-plain')

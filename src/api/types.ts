@@ -441,7 +441,9 @@ export interface SuccessorEdge {
   kind: 'stated' | 'policy'
   reason: string
 }
+/** Also what `predecessors` answers, with `direction: 'before'`. */
 export interface SuccessorsResponse {
+  direction?: 'before'
   policy: string
   meaning: string
   x: string

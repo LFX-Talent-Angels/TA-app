@@ -12,7 +12,9 @@ function Dispatch({ artifact }: { artifact: Artifact }) {
     case 'map':
       return <MapPanel artifact={artifact} />
     case 'successors':
-      return <SuccessorsPanel artifact={artifact} />
+      return <SuccessorsPanel artifact={artifact} direction="after" />
+    case 'predecessors':
+      return <SuccessorsPanel artifact={artifact} direction="before" />
     case 'path':
       return <PathPanel artifact={artifact} />
     case 'discover':

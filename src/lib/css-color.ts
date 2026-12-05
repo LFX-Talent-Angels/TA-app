@@ -1,4 +1,4 @@
-// Cytoscape and three.js cannot parse oklch(), so each theme colour is read from its CSS variable
+// three.js cannot parse oklch(), so each theme colour is read from its CSS variable
 // and converted to rgb through a canvas pixel.
 const probe = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d', { willReadFrequently: true })
 

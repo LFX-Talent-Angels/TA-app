@@ -226,6 +226,15 @@ html { scroll-padding-top: 4.5rem; }
   font-weight: 600;
 }
 
+/* Flow nodes are SVG buttons: the box carries hover, selection and focus. */
+.flow-node[role=button]:hover rect { stroke: var(--muted-foreground); }
+.flow-node[aria-pressed=true] rect { stroke: var(--foreground); stroke-width: 2.5; }
+.flow-node:focus,
+.flow-more:focus { outline: none; }
+.flow-node:focus-visible rect,
+.flow-more:focus-visible rect { stroke: var(--ring); stroke-width: 2.5; }
+.flow-more:hover text { fill: var(--foreground); }
+
 /* A line that moves while a turn runs: one solid segment sliding, so only transform moves. */
 .progress-line {
   height: 2px;

@@ -26,6 +26,7 @@ export interface Graph3DProps {
   edges: GEdge[]
   rings: Map<string, number>
   mode: StageMode
+  memo: string
   selectedId: string | null
   /** With a selection: show only its neighbourhood. */
   focus: boolean
@@ -52,6 +53,9 @@ const RESUME_MS = 6000
 const ELEVATION = (28 * Math.PI) / 180
 const FOV = 28 // narrower than the default 50°: a chart, not a fly-through
 const HALF_FOV = Math.tan((FOV * Math.PI) / 360)
+
+/** Where each drawing's nodes were when it was last closed (a tab switch), for this page view. */
+const kept = new Map<string, Map<string, [number, number, number]>>()
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 const ease = (t: number) => 1 - (1 - t) ** 3
@@ -350,10 +354,16 @@ function createScene(host: HTMLDivElement, props: () => Graph3DProps, select: (i
     const first = sims.size === 0
     if (first) {
       for (const n of fresh) sims.set(n.id, n)
+      // Seen before: put every node back where it was, pinned, with no assembly.
+      const saved = kept.get(props().memo)
+      for (const n of fresh) {
+        const at = saved?.get(n.id)
+        if (at) Object.assign(n, { x: at[0], y: at[1], z: at[2], fx: at[0], fy: at[1], fz: at[2] })
+      }
       const centre = fresh.filter((n) => n.ring === 0)
       if (mode === 'map' && centre.length === 1) Object.assign(centre[0], { x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: 0 })
-      assemblePending = !reduced()
-      fg.warmupTicks(250).cooldownTicks(reduced() ? 0 : Infinity)
+      assemblePending = !saved && !reduced()
+      fg.warmupTicks(saved ? 0 : 250).cooldownTicks(saved || reduced() ? 0 : Infinity)
     } else if (fresh.length) {
       finishAssembly()
       const anchor = anchorFor(new Set(sims.keys()), edges)
@@ -441,6 +451,10 @@ function createScene(host: HTMLDivElement, props: () => Graph3DProps, select: (i
       rotation()
     },
     destroy: () => {
+      finishAssembly()
+      // Only a settled layout (every node pinned) is worth keeping.
+      const settled = [...sims.values()].flatMap((n): [string, [number, number, number]][] => (n.fx === undefined ? [] : [[n.id, [n.fx, n.fy!, n.fz!]]]))
+      if (settled.length === sims.size && sims.size > 0) kept.set(props().memo, new Map(settled))
       clearInterval(timer)
       resize.disconnect()
       theme.disconnect()

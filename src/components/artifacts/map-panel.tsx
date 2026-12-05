@@ -84,6 +84,8 @@ export function MapPanel({ artifact }: { artifact: Artifact }) {
   if (!map) return <p className="text-sm text-muted-foreground">No map data for this tab yet.</p>
 
   const start = map.nodes.find((n) => n.id === map.query)?.label ?? map.query
+  // A re-run is a new map: it assembles again.
+  const run = `${artifact.turnId}|${map.query}|${map.depth}|${map.breadth}|${map.nodes.length}`
   const searched = Object.entries(map.suites).filter(([, x]) => x.status !== 'not_searched').map(([k]) => suiteLabel(k)).join(', ')
 
   const head = (
@@ -104,9 +106,9 @@ export function MapPanel({ artifact }: { artifact: Artifact }) {
     <CanvasScope>
       <div className="space-y-4">
         {graph.nodes.length > 0 ? (
-          // A re-run is a new map: it assembles again.
           <Stage3D
-            key={`${artifact.turnId}|${map.query}|${map.depth}|${map.breadth}|${map.nodes.length}`}
+            key={run}
+            memo={`${artifact.id}|${run}`}
             graph={graph}
             mode="map"
             selectedId={selected}
@@ -132,7 +134,6 @@ export function MapPanel({ artifact }: { artifact: Artifact }) {
             const text = !to ? `/map ${c.label}` : side === 'to' || side === 'target' ? `/map --route ${from} | ${c.label}` : `/map --route ${c.label} | ${to}`
             requestComposer(text, true)
           }}
-          noDataText="no data for this question."
           onChangeScope={() => {
             scopeRef.current?.scrollIntoView({ block: 'nearest' })
             setScopeOpen(true)

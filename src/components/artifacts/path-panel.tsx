@@ -1,14 +1,15 @@
-import { useState } from 'react'
-import { ArrowRight } from 'lucide-react'
-import type { PathfindResponse, PathfindSuite, RoadmapResponse } from '@/api/types'
+import { useState, type ReactNode } from 'react'
+import type { GapSkill, PathfindResponse, PathfindSuite, RoadmapResponse } from '@/api/types'
 import { CanvasScope, NodeLink } from '@/components/node-link'
 import { DisambiguationPicker } from '@/components/disambiguation-picker'
+import { FlowView } from '@/components/flow-view'
 import { SearchedLine } from '@/components/suite-status'
 import { TabList } from '@/components/tab-list'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useWorkspace } from '@/components/workspace'
-import { domKey, type Artifact } from '@/lib/artifacts'
+import { artifacts, domKey, type Artifact } from '@/lib/artifacts'
+import { routesFlow, stepsFlow, type StepInput } from '@/lib/flow-layout'
 import { explainReasons } from '@/lib/reasons'
 import { statusLabel, suiteLabel } from '@/lib/suites'
 
@@ -31,33 +32,79 @@ function Skills({ title, items }: { title: string; items: { id: string; label: s
   )
 }
 
+/** A flow node opens its card, like any node link in the canvas. */
+function useOpenNode() {
+  const { openCanvas } = useWorkspace()
+  return (id: string, label: string) => {
+    artifacts.openNode(id, label)
+    openCanvas({ focus: true })
+  }
+}
+
 function Routes({ p, suite, onShowOnMap }: { p: PathfindSuite; suite: string; onShowOnMap: (startId: string, targetId: string) => void }) {
   const [all, setAll] = useState(false)
+  const open = useOpenNode()
   const routes = p.routes ?? []
   if (routes.length === 0) return <p className="text-sm text-muted-foreground">No bridging routes found in {suiteLabel(suite)}.</p>
   const shown = all ? routes : routes.slice(0, 5)
   return (
-    <div className="space-y-3">
-      <ul className="divide-y border-y">
+    <div className="space-y-4">
+      <p className="text-[13px] text-muted-foreground">Each link is in {suiteLabel(suite)}. Which routes are listed, and their order, is a Talent Angels rule (route-rank-v1).</p>
+      <FlowView {...routesFlow(shown)} label={`Routes in ${suiteLabel(suite)}`} onSelect={open} />
+      <ol aria-label="Routes as a list" className="space-y-1.5">
         {shown.map((r, i) => (
-          <li key={i} className="py-3">
-            <ol className="flex flex-wrap items-center gap-1.5" aria-label={`Route ${i + 1}`}>
-              {r.labels.map((l, j) => (
-                <li key={j} className="flex items-center gap-1.5">
-                  {j > 0 && <ArrowRight className="size-3.5 text-muted-foreground" aria-hidden />}
-                  <NodeLink id={r.node_ids[j]} label={l} className={`rounded-md border px-2 py-0.5 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring ${j === 0 || j === r.labels.length - 1 ? 'border-primary font-medium' : ''}`}>{l}</NodeLink>
-                </li>
-              ))}
-            </ol>
-            {typeof r.score === 'number' && <p className="mt-1.5 text-xs text-muted-foreground">Route score {r.score.toFixed(2)} (route-rank-v1)</p>}
+          <li key={i} className="text-sm">
+            {r.labels.join(' → ')}
+            {typeof r.score === 'number' && <span className="ml-2 text-xs text-muted-foreground">Route score {r.score.toFixed(2)}</span>}
           </li>
         ))}
-      </ul>
+      </ol>
       <div className="flex flex-wrap items-center gap-3">
         {routes.length > 5 && <Button size="sm" variant="outline" onClick={() => setAll((a) => !a)}>{all ? 'Show fewer routes' : `Show all ${routes.length} routes`}</Button>}
         {p.start && p.target && <Button size="sm" variant="outline" onClick={() => onShowOnMap(p.start!.id, p.target!.id)}>Show on map</Button>}
       </div>
     </div>
+  )
+}
+
+const stepTitle = (step: number, name?: string) => `Step ${step}${name && !/^step\s*\d+$/i.test(name) ? `: ${name}` : ''}`
+
+/** The steps of one taxonomy's learning order, from the roadmap when there is one. */
+function stepsOf(rm: RoadmapResponse | undefined, p: PathfindSuite, suite: string): StepInput[] {
+  if (rm?.suites[suite]) {
+    return rm.steps.flatMap((s) => {
+      const items = s.items.filter((i) => i.suite === suite)
+      if (!items.length) return []
+      const needs = (reasons: string[]) => reasons.flatMap((r) => (r.startsWith(`${suite}:needs:`) ? [r.slice(suite.length + 7)] : []))
+      return [{ title: stepTitle(s.step, s.name), more: s.more, items: items.map((i) => ({ id: i.id, label: i.label, needs: needs(i.reasons) })) }]
+    })
+  }
+  // A pathfind order names skills only; the gap has their ids.
+  const gap: GapSkill[] = p.gap ? [...p.gap.essential, ...p.gap.optional, ...p.gap.software] : []
+  const ids = new Map(gap.map((g) => [g.label, g.id]))
+  return (p.learning_order ?? []).map((s) => ({
+    title: stepTitle(s.step),
+    more: s.more,
+    items: s.items.map((i) => ({ id: ids.get(i.label) ?? `label:${i.label}`, label: i.label, plain: !ids.has(i.label) })),
+  }))
+}
+
+function OrderFlow({ rm, p, suite }: { rm: RoadmapResponse | undefined; p: PathfindSuite; suite: string }) {
+  const open = useOpenNode()
+  const steps = stepsOf(rm, p, suite)
+  const from = p.start ?? rm?.suites[suite]?.start
+  const to = p.target ?? rm?.suites[suite]?.target
+  if (!steps.length || !from || !to) return null
+  return <FlowView {...stepsFlow(from, to, steps)} label={`Learning order from ${from.label} to ${to.label}`} onSelect={open} />
+}
+
+/** The steps as text: reasons and levels, and something to copy. */
+function AsList({ children }: { children: ReactNode }) {
+  return (
+    <details className="border-t pt-3">
+      <summary className="cursor-pointer select-none text-sm font-medium">Steps as a list</summary>
+      <div className="mt-3">{children}</div>
+    </details>
   )
 }
 
@@ -69,9 +116,11 @@ function Order({ rm, p, suite }: { rm: RoadmapResponse | undefined; p: PathfindS
   }
   if (!rs) {
     const lo = p.learning_order ?? []
+    if (lo.length === 0) return <p className="text-sm text-muted-foreground">No learning order for {suiteLabel(suite)}.</p>
     return (
-      <div className="space-y-2">
-        {lo.length === 0 && <p className="text-sm text-muted-foreground">No learning order for {suiteLabel(suite)}.</p>}
+      <div className="space-y-4">
+        <OrderFlow rm={rm} p={p} suite={suite} />
+        <AsList>
         <ol className="space-y-2">
           {lo.map((s) => (
             <li key={s.step} className="border-t pt-2">
@@ -81,17 +130,20 @@ function Order({ rm, p, suite }: { rm: RoadmapResponse | undefined; p: PathfindS
             </li>
           ))}
         </ol>
+        </AsList>
       </div>
     )
   }
   const creds = (rm?.credentials ?? []).filter((c) => c.suite === suite)
   const zone = rm?.job_zone
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
+      <OrderFlow rm={rm} p={p} suite={suite} />
+      <AsList>
       <ol className="space-y-2">
         {steps.map((s) => (
           <li key={s.step} className="border-t pt-2">
-            <h4 className="text-sm font-semibold">Step {s.step}{s.name && !/^step\s*\d+$/i.test(s.name) ? `: ${s.name}` : ''}</h4>
+            <h4 className="text-sm font-semibold">{stepTitle(s.step, s.name)}</h4>
             <ul className="mt-1.5 space-y-1.5">
               {s.items.map((i) => (
                 <li key={i.id} className="text-sm">
@@ -106,6 +158,7 @@ function Order({ rm, p, suite }: { rm: RoadmapResponse | undefined; p: PathfindS
           </li>
         ))}
       </ol>
+      </AsList>
       {creds.length > 0 && (
         <section aria-label="Credentials">
           <h4 className="text-sm font-semibold">Credentials</h4>
@@ -120,12 +173,12 @@ function Order({ rm, p, suite }: { rm: RoadmapResponse | undefined; p: PathfindS
   )
 }
 
-const VIEWS = [['gap', 'Gap'], ['routes', 'Routes'], ['order', 'Learning order']] as const
+const VIEWS = [['order', 'Learning order'], ['gap', 'Gap'], ['routes', 'Routes']] as const
 type View = (typeof VIEWS)[number][0]
 
-function SuitePath({ suite, p, rm, view, onView, onPick, onShowOnMap }: {
+function SuitePath({ suite, p, rm, view: chosen, onView, onPick, onShowOnMap }: {
   suite: string; p: PathfindSuite; rm: RoadmapResponse | undefined
-  view: View; onView: (v: View) => void
+  view: View | null; onView: (v: View) => void
   onPick: (side: 'from' | 'to', label: string) => void
   onShowOnMap: (startId: string, targetId: string) => void
 }) {
@@ -144,6 +197,9 @@ function SuitePath({ suite, p, rm, view, onView, onPick, onShowOnMap }: {
   }
   const gap = p.gap
   const ids = `pv-${domKey(suite)}`
+  const ordered = stepsOf(rm, p, suite).reduce((n, s) => n + s.items.length, 0)
+  const view = chosen ?? (ordered > 0 || !gap ? 'order' : 'gap')
+  const missing = gap ? gap.essential.length + gap.optional.length + gap.software.length : 0
   return (
     <div className="space-y-6">
       <div>
@@ -154,6 +210,7 @@ function SuitePath({ suite, p, rm, view, onView, onPick, onShowOnMap }: {
         </h2>
         <p className="text-[13px] text-muted-foreground">
           {suiteLabel(suite)}{typeof p.confidence === 'number' ? `, match confidence ${Math.round(p.confidence * 100)}%` : ''}
+          {missing > 0 ? `. ${missing} skills in the gap${ordered ? `; ${ordered} are ordered for learning` : ''}.` : ''}
         </p>
       </div>
       <TabList label="Path views" idPrefix={ids} value={view} onChange={(v) => onView(v as View)} tabs={VIEWS} />
@@ -174,7 +231,6 @@ function SuitePath({ suite, p, rm, view, onView, onPick, onShowOnMap }: {
         <Routes p={p} suite={suite} onShowOnMap={onShowOnMap} />
       </section>}
       {view === 'order' && <section aria-label="Learning order" className="space-y-3">
-        <h3 className="text-lg font-semibold">Learning order</h3>
         <Order rm={rm} p={p} suite={suite} />
       </section>}
       </div>
@@ -213,7 +269,7 @@ export function PathPanel({ artifact }: { artifact: Artifact }) {
   const pf = artifact.pathfind as PathfindResponse | null
   const rm = artifact.roadmap as RoadmapResponse | null
   const [tab, setTab] = useState<string | null>(null)
-  const [view, setView] = useState<View>('gap')
+  const [view, setView] = useState<View | null>(null)
 
   if (!pf && !rm) {
     return <p className="text-sm text-muted-foreground">No data for this tab yet.</p>

@@ -3,7 +3,7 @@ import { getProfile } from '@/api/profile'
 import type { ChatResponse } from '@/api/types'
 
 /**
- * The things a chat turn can open in the canvas. `map`, `successors` and `discover` are derived
+ * The things a chat turn can open in the canvas. `map`, `successors`, `predecessors` and `discover` are derived
  * from a turn's capability output (read by both the canvas and the
  * summary card). `path` is also turn-derived, from `pathfind` and/or
  * `roadmap` turns (a path question binds both to the same tab, one slot each: see
@@ -11,7 +11,7 @@ import type { ChatResponse } from '@/api/types'
  * engine's chat reply carries a bare node card, so it is filled in by the panel itself (it calls
  * the API directly, the way the old /node page did). 
  */
-export type ArtifactKind = 'map' | 'successors' | 'path' | 'discover' | 'node'
+export type ArtifactKind = 'map' | 'successors' | 'predecessors' | 'path' | 'discover' | 'node'
 
 /** One discover run attached to an artifact: its result, the picks that produced it, and (for the
  *  delta banner) the summary from the run before. */
@@ -27,7 +27,7 @@ export interface Artifact {
   title: string
   /** The turn this was derived from, or null for a client-opened artifact (node). */
   turnId: number | null
-  /** map | successors capability output. Null for path, node, and (after the first run)
+  /** map | successors | predecessors capability output. Null for path, node, and (after the first run)
    *  for discover, which keeps its data in `discover` instead so re-runs can be told apart. */
   output: Record<string, unknown> | null
   /** map | successors only: extra batches merged in by "Expand", oldest first. */
@@ -96,24 +96,34 @@ export function artifactId(kind: ArtifactKind, seed: string): string {
   return `${kind}:${fnv1a(norm(seed))}`
 }
 
-const CAPABILITY_KINDS = new Set<string>(['map', 'successors', 'roadmap', 'discover', 'pathfind'])
+const CAPABILITY_KINDS = new Set<string>(['map', 'successors', 'predecessors', 'roadmap', 'discover', 'pathfind'])
 
-function seedFor(kind: 'map' | 'successors' | 'discover', output: Record<string, unknown>): string {
+type TurnKind = 'map' | 'successors' | 'predecessors' | 'discover'
+
+/** The skill a walk is about, by name: `x` is whatever was asked, which can be a node id. */
+export function walkLabel(output: Record<string, unknown>): string {
+  const out = output as { x?: unknown; suites?: Record<string, { start?: { label?: unknown } | null }> }
+  const label = Object.values(out.suites ?? {}).find((s) => s.start?.label != null)?.start?.label
+  return String(label ?? out.x ?? '')
+}
+
+function seedFor(kind: TurnKind, output: Record<string, unknown>): string {
   if (kind === 'map') return String((output as { query?: unknown }).query ?? '')
-  if (kind === 'successors') return String((output as { x?: unknown }).x ?? '')
+  if (kind === 'successors' || kind === 'predecessors') return String((output as { x?: unknown }).x ?? '')
   // discover
   const items = (output as { items?: { item: string }[] }).items ?? []
   return items.map((i) => i.item).join('|')
 }
 
-function titleFor(kind: 'map' | 'successors' | 'discover', output: Record<string, unknown>): string {
+function titleFor(kind: TurnKind, output: Record<string, unknown>): string {
   if (kind === 'map') {
     const query = String((output as { query?: unknown }).query ?? '')
     const nodes = ((output as { nodes?: { id?: unknown; label?: unknown }[] }).nodes ?? [])
     const start = nodes.find((n) => n.id === query)
     return `Map: ${start?.label != null ? String(start.label) : query}`
   }
-  if (kind === 'successors') return `What comes next: ${String((output as { x?: unknown }).x ?? '')}`
+  if (kind === 'successors') return `What comes next: ${walkLabel(output)}`
+  if (kind === 'predecessors') return `What comes before: ${walkLabel(output)}`
   const items = (output as { items?: unknown[] }).items ?? []
   return `Market list: ${items.length} ${items.length === 1 ? 'item' : 'items'}`
 }
@@ -160,7 +170,7 @@ export function fromTurn(turnId: number, response: ChatResponse, now = Date.now(
       roadmap: kind === 'roadmap' ? response.output : null,
     }
   }
-  const k = kind as 'map' | 'successors' | 'discover'
+  const k = kind as TurnKind
   const id = artifactId(k, seedFor(k, response.output))
   const base: Artifact = { id, kind: k, title: titleFor(k, response.output), turnId, from: '', to: '', ...empty, output: response.output }
   if (k === 'discover') return { ...base, output: null, discover: { output: response.output, picks: [] } }

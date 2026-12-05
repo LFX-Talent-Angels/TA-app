@@ -13,8 +13,6 @@ interface Props {
   suites: Record<string, SuiteState>
   /** Called with the suite, the chosen candidate and the side it was for (route / path only). */
   onPick: (suite: string, c: Candidate, side?: string | null) => void
-  /** What to say when a taxonomy has no data for this question. */
-  noDataText: string
 }
 
 /** One sentence for the scope: what was searched, what was not, and a way to change it. */
@@ -32,7 +30,8 @@ export function SearchedLine({ statuses, onChange }: { statuses: Record<string, 
 }
 
 /** What happened in each taxonomy. Ambiguity goes to the shared picker; nothing is guessed. */
-export function SuiteStatus({ suites, onPick, noDataText, onChangeScope }: Props & { onChangeScope?: () => void }) {
+export function SuiteStatus({ suites, onPick, onChangeScope }: Props & { onChangeScope?: () => void }) {
+  const unordered = Object.keys(suites).filter((k) => suites[k].status === 'no_order_data').map(suiteLabel)
   return (
     <section aria-label="Taxonomy status" className="space-y-3">
       <SearchedLine statuses={Object.fromEntries(Object.entries(suites).map(([k, s]) => [k, s.status]))} onChange={onChangeScope} />
@@ -48,11 +47,15 @@ export function SuiteStatus({ suites, onPick, noDataText, onChangeScope }: Props
               />
             ) : null}
             {s.status === 'not_found' && <p className="text-sm text-muted-foreground">Nothing in {suiteLabel(name)} matches this.</p>}
-            {s.status === 'no_order_data' && <p className="text-sm text-muted-foreground">{suiteLabel(name)}: {noDataText}</p>}
             {notes.length > 0 && <p className="text-xs text-muted-foreground">{suiteLabel(name)}: {notes.map(warningLabel).join('; ')}</p>}
           </div>
         )
       })}
+      {unordered.length > 0 && (
+        <p className="text-sm text-muted-foreground">
+          {unordered.length === 1 ? `${unordered[0]} has` : `${unordered.slice(0, -1).join(', ')} and ${unordered.at(-1)} have`} no order data, so nothing is shown for {unordered.length === 1 ? 'it' : 'them'}.
+        </p>
+      )}
     </section>
   )
 }

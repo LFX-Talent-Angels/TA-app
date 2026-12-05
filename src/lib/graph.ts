@@ -28,7 +28,7 @@ export interface Graph {
 export const edgeId = (e: GraphEdge) => `${e.source}>${e.target}>${e.label}`
 
 /**
- * Adds `incoming` to `current`, skipping ids already present (Cytoscape rejects duplicates) and
+ * Adds `incoming` to `current`, skipping ids already present and
  * edges whose ends are not on screen. `added` is the number of new nodes.
  */
 export function mergeGraph(current: Graph, incoming: Graph): Graph & { added: number } {

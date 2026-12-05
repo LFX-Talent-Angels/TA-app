@@ -85,7 +85,7 @@ function Usage({ r }: { r: ChatResponse }) {
 /** The taxonomies a reply read from: the ones that returned nodes, or that the capability searched. */
 function sourceText(r: ChatResponse): string {
   const out = (r.output ?? {}) as { suites?: Record<string, { status?: string }> }
-  const searched = Object.entries(out.suites ?? {}).filter(([, s]) => !/^(not_searched|not_found|error)/.test(s.status ?? '')).map(([name]) => name)
+  const searched = Object.entries(out.suites ?? {}).filter(([, s]) => !/^(not_searched|not_found|no_order_data|error)/.test(s.status ?? '')).map(([name]) => name)
   const ids = [...new Set([...r.results.filter((x) => x.nodes.length > 0).map((x) => x.suite), ...searched])]
   return ids.length ? `From ${ids.map(suiteLabel).join(', ')}` : 'From the graph'
 }

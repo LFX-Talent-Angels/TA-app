@@ -5,7 +5,7 @@ import { fromDiscover, fromMap, fromSuccessors, kindCategory, mergeGraph, type G
 
 function graphOf(a: Artifact): Graph | null {
   if (a.kind === 'map' && a.output) return a.expansions.reduce<Graph>((g, batch) => mergeGraph(g, batch as unknown as Graph), fromMap(a.output as unknown as MapResponse))
-  if (a.kind === 'successors' && a.output) return fromSuccessors(a.output as unknown as SuccessorsResponse)
+  if ((a.kind === 'successors' || a.kind === 'predecessors') && a.output) return fromSuccessors(a.output as unknown as SuccessorsResponse)
   if (a.kind === 'discover' && a.discover) return fromDiscover(a.discover.output as unknown as DiscoverResponse, false)
   return null
 }
@@ -17,7 +17,7 @@ function countsText(a: Artifact, graph: Graph | null): string {
     if (!graph) return 'No data yet.'
     return `${graph.nodes.length} nodes, ${graph.edges.length} links${a.expansions.length ? ', including expansions' : ''}`
   }
-  if (a.kind === 'successors') {
+  if (a.kind === 'successors' || a.kind === 'predecessors') {
     if (!graph) return 'No data yet.'
     return `${graph.nodes.length} skill${graph.nodes.length === 1 ? '' : 's'}`
   }
@@ -45,13 +45,25 @@ function countsText(a: Artifact, graph: Graph | null): string {
   return 'Node card'
 }
 
+const isWalk = (a: Artifact) => a.kind === 'successors' || a.kind === 'predecessors'
+
 const FILL = { occupation: 'fill-kind-occupation', skill: 'fill-kind-skill', task: 'fill-kind-task', software: 'fill-kind-software', other: 'fill-kind-group' }
 
-/** A 48 px drawing of the artifact itself: rings by level for a graph, columns for a path. */
+/** A 48 px drawing of the artifact itself: rings by level for a graph, columns for a flow. */
 function Thumb({ a, graph }: { a: Artifact; graph: Graph | null }) {
   const pos = new Map<string, { x: number; y: number; fill: string }>()
   let links: [string, string][] = []
-  if (graph) {
+  if (graph && isWalk(a)) {
+    // Columns by depth; going back, the skill itself is on the right.
+    const depth = Math.max(1, ...graph.nodes.map((n) => n.level))
+    for (let level = 0; level <= depth; level++) {
+      const column = graph.nodes.filter((n) => n.level === level)
+      const step = Math.min(9, 40 / Math.max(1, column.length))
+      const x = 7 + ((a.kind === 'predecessors' ? depth - level : level) * 34) / depth
+      column.forEach((n, k) => pos.set(n.id, { x, y: 24 + (k - (column.length - 1) / 2) * step, fill: level === 0 ? 'fill-foreground' : FILL[kindCategory(n.kind)] }))
+    }
+    links = graph.edges.map((e) => [e.source, e.target])
+  } else if (graph) {
     const rings = new Map<number, Graph['nodes']>()
     for (const n of graph.nodes) rings.set(n.level, [...(rings.get(n.level) ?? []), n])
     const levels = [...rings.keys()].sort((x, y) => x - y)

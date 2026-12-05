@@ -31,6 +31,8 @@ const PANEL = 288
 interface Props {
   graph: Graph
   mode: StageMode
+  /** Names this drawing, so its node positions survive a tab switch. */
+  memo: string
   selectedId: string | null
   onSelect: (id: string | null) => void
   /** The title block floating over the top left of the graph. */
@@ -44,7 +46,7 @@ interface Props {
 }
 
 /** A 3D graph, edge to edge, with its controls floating on it and the details over the right edge. */
-export function Stage3D({ graph, mode, selectedId, onSelect, head, onExpand, expanding, note, className }: Props) {
+export function Stage3D({ graph, mode, memo, selectedId, onSelect, head, onExpand, expanding, note, className }: Props) {
   const handle = useRef<Graph3DHandle>(null)
   const [focus, setFocus] = useState(true)
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set())
@@ -109,6 +111,7 @@ export function Stage3D({ graph, mode, selectedId, onSelect, head, onExpand, exp
               edges={graph.edges}
               rings={rings}
               mode={mode}
+              memo={memo}
               selectedId={selectedId}
               focus={focus}
               hidden={hidden}

@@ -139,12 +139,21 @@ test('a path question opens a Path tab, and Show on map opens a map tab', async 
   await send(page, 'path from web developer to software developer')
 
   await expect(tab(page, /^Path: web developer to software developer$/)).toHaveAttribute('aria-selected', 'true')
-  await expect(canvas(page).getByRole('heading', { name: 'Skill gap' })).toBeVisible()
+  // The learning order first, as a flow: from, three step columns, to.
+  const order = canvas(page).getByRole('region', { name: 'Learning order' })
+  await expect(order.getByTestId('flow-column')).toHaveCount(5)
+  for (const step of ['Step 1', 'Step 2', 'Step 3']) await expect(order.getByRole('group', { name: step, exact: true })).toBeVisible()
+  await expect(order.locator('[data-wire="policy"]').first()).toHaveAttribute('stroke-dasharray', '4 4')
+  await expect(order.getByRole('region', { name: 'Key' })).toContainText('Talent Angels rule')
+  await order.getByText('Steps as a list').click()
+  await expect(order.getByRole('listitem').filter({ hasText: 'engineering principles' }).first()).toBeVisible()
   const views = canvas(page).getByRole('tablist', { name: 'Path views' })
-  await views.getByRole('tab', { name: 'Learning order' }).click()
-  await expect(canvas(page).getByRole('region', { name: 'Learning order' })).toContainText('Step 1')
-  await shot(page, 'path')
+  await views.getByRole('tab', { name: 'Gap' }).click()
+  await expect(canvas(page).getByRole('heading', { name: 'Skill gap' })).toBeVisible()
   await views.getByRole('tab', { name: 'Routes' }).click()
+  const routes = canvas(page).getByRole('region', { name: 'Routes', exact: true })
+  await expect(routes.getByRole('button', { name: 'create flowchart diagram' })).toBeVisible()
+  await expect(routes.getByRole('list', { name: 'Routes as a list' })).toContainText('Route score')
 
   await canvas(page).getByRole('button', { name: 'Show on map' }).click()
   await expect(page.getByRole('log')).toContainText('/map --route')
@@ -156,13 +165,68 @@ test('a path question opens a Path tab, and Show on map opens a map tab', async 
   await expect(tab(page, /^Path: /)).toHaveAttribute('aria-selected', 'true')
 })
 
-test('/successors shows the legend', async ({ page }) => {
+test('What comes next is a flow: key, +N more, details by keyboard, Scope re-run in place', async ({ page }) => {
   await page.goto('/')
   await send(page, '/successors marketing principles')
   await expect(tab(page, /^What comes next: marketing principles$/)).toBeVisible()
-  const legend = canvas(page).getByRole('region', { name: 'Legend' })
-  await expect(legend).toContainText('Stated.')
-  await expect(legend).toContainText('Policy.')
+  await expect(canvas(page).getByTestId('flow-column')).toHaveCount(3)
+  await expect(canvas(page).getByRole('region', { name: 'Key' })).toContainText('Talent Angels rule')
+  await expect(canvas(page).locator('[data-wire="stated"]').first()).toBeVisible()
+
+  // Six skills two steps out: four rows and "+2 more", which opens in place.
+  const far = canvas(page).getByRole('group', { name: '2 steps after' })
+  await expect(far.locator('[data-node]')).toHaveCount(4)
+  await far.getByRole('button', { name: 'Show 2 more in 2 steps after' }).press('Enter')
+  await expect(far.locator('[data-node]')).toHaveCount(6)
+
+  const node = canvas(page).getByRole('button', { name: 'implement marketing strategies', exact: true }).first()
+  await node.press('Enter')
+  await expect(panel(page).getByRole('heading', { name: 'implement marketing strategies' })).toBeVisible()
+  await expect(panel(page).getByRole('button', { name: 'What comes next' })).toBeVisible()
+  await expect(panel(page).getByRole('button', { name: 'What comes before' })).toBeVisible()
+  await panel(page).getByRole('button', { name: 'Close details' }).press('Escape')
+  await expect(panel(page)).toHaveCount(0)
+  await expect(node).toBeFocused()
+
+  await canvas(page).getByRole('button', { name: 'Scope' }).first().click()
+  const form = page.getByRole('form', { name: 'Re-run what comes next' })
+  await form.getByLabel('Depth').fill('3')
+  await form.getByRole('button', { name: 'Re-run' }).click()
+  await expect(page.getByRole('log')).toContainText('/successors marketing principles --depth 3 --breadth 4')
+  await expect(canvas(page).getByRole('tablist', { name: 'Open artifacts' }).getByRole('tab')).toHaveCount(1)
+})
+
+test('the What comes before chip opens a flow that ends, on the right, at the skill', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('list', { name: 'Command templates' }).getByRole('button', { name: 'What comes before' }).click()
+  await page.keyboard.type('align software with system architectures')
+  await page.getByRole('button', { name: 'Ask', exact: true }).click()
+  await expect(tab(page, /^What comes before: align software with system architectures$/)).toHaveAttribute('aria-selected', 'true')
+  await expect(card(page, 'predecessors')).toContainText('7 skills')
+
+  const columns = canvas(page).getByTestId('flow-column')
+  await expect(columns).toHaveCount(3)
+  await expect(columns.last()).toHaveAttribute('aria-label', 'This skill')
+  const x = canvas(page).getByRole('button', { name: 'align software with system architectures', exact: true }).first()
+  const earlier = canvas(page).getByRole('button', { name: 'ICT system integration', exact: true }).first()
+  expect((await x.boundingBox())!.x).toBeGreaterThan((await earlier.boundingBox())!.x)
+  await expect(canvas(page)).toContainText('O*NET, BLS and JobTech have no order data')
+  // What was searched is what the chat says it read from.
+  await expect(page.getByRole('log')).toContainText('From ESCO')
+  await expect(page.getByRole('log')).not.toContainText('From ESCO, O*NET')
+
+  await canvas(page).getByRole('button', { name: 'Scope' }).first().click()
+  const form = page.getByRole('form', { name: 'Re-run what comes before' })
+  await form.getByLabel('Breadth').fill('6')
+  await form.getByRole('button', { name: 'Re-run' }).click()
+  await expect(page.getByRole('log')).toContainText('--depth 2 --breadth 6')
+  await expect(canvas(page).getByRole('tablist', { name: 'Open artifacts' }).getByRole('tab')).toHaveCount(1)
+})
+
+test('plain phrases open What comes before too', async ({ page }) => {
+  await page.goto('/')
+  await send(page, 'what comes before align software with system architectures?')
+  await expect(tab(page, /^What comes before/)).toBeVisible()
 })
 
 test('a market list opens a discover tab; a pick and re-run show the delta', async ({ page }) => {

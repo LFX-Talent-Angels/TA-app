@@ -4,11 +4,11 @@ import { api } from '@/api/client'
 import type { DiscoverRequest, DiscoverResponse } from '@/api/types'
 import { CanvasScope, NodeLink } from '@/components/node-link'
 import { DisambiguationPicker } from '@/components/disambiguation-picker'
+import { WalkForm } from '@/components/scope-control'
 import { Stage3D } from '@/components/stage-3d'
 import { TabList } from '@/components/tab-list'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useWorkspace } from '@/components/workspace'
 import type { Artifact } from '@/lib/artifacts'
@@ -214,22 +214,7 @@ function RoutesTab({ d }: { d: DiscoverResponse }) {
   )
 }
 
-function ScopeForm({ params, busy, onRun }: { params: Params; busy: boolean; onRun: (depth: number, breadth: number) => void }) {
-  const [depth, setDepth] = useState(String(params.depth ?? 2))
-  const [breadth, setBreadth] = useState(String(params.breadth ?? 4))
-  return (
-    <form aria-label="Re-run market list" className="space-y-3" onSubmit={(e) => { e.preventDefault(); onRun(Number(depth), Number(breadth)) }}>
-      <div className="flex flex-wrap items-end gap-2">
-        <label className="flex flex-col text-xs text-muted-foreground">Depth<Input type="number" min={1} max={4} required value={depth} onChange={(e) => setDepth(e.target.value)} className="mt-1 h-8 w-20" /></label>
-        <label className="flex flex-col text-xs text-muted-foreground">Breadth<Input type="number" min={1} max={10} required value={breadth} onChange={(e) => setBreadth(e.target.value)} className="mt-1 h-8 w-20" /></label>
-      </div>
-      <p className="text-xs text-muted-foreground">Your picks are kept.</p>
-      <Button type="submit" size="sm" disabled={busy}>Re-run</Button>
-    </form>
-  )
-}
-
-function GraphTab({ d, busy, onScope }: { d: DiscoverResponse; busy: boolean; onScope: (depth: number, breadth: number) => void }) {
+function GraphTab({ d, memo, busy, onScope }: { d: DiscoverResponse; memo: string; busy: boolean; onScope: (depth: number, breadth: number) => void }) {
   const [full, setFull] = useState(false)
   const [sel, setSel] = useState<string | null>(null)
   const [scopeOpen, setScopeOpen] = useState(false)
@@ -242,7 +227,7 @@ function GraphTab({ d, busy, onScope }: { d: DiscoverResponse; busy: boolean; on
         <span data-testid="graph-counts">{graph.nodes.length} nodes, {graph.edges.length} links{full ? '' : `. Showing your items and the connectors; the full result has ${d.nodes.length} nodes.`}</span>{' '}
         <Popover open={scopeOpen} onOpenChange={setScopeOpen}>
           <PopoverTrigger className="rounded px-1 text-foreground hover:bg-muted aria-expanded:bg-muted">Scope</PopoverTrigger>
-          <PopoverContent><ScopeForm params={params} busy={busy} onRun={(depth, breadth) => { setScopeOpen(false); onScope(depth, breadth) }} /></PopoverContent>
+          <PopoverContent><WalkForm label="Re-run market list" depth={params.depth} breadth={params.breadth} note="Your picks are kept." busy={busy} onRun={(depth, breadth) => { setScopeOpen(false); onScope(depth, breadth) }} /></PopoverContent>
         </Popover>
       </p>
       <label className="pointer-events-auto flex w-fit items-center gap-1.5 text-[13px] text-muted-foreground">
@@ -251,7 +236,7 @@ function GraphTab({ d, busy, onScope }: { d: DiscoverResponse; busy: boolean; on
     </>
   )
   // Shorter than a map's stage: the result views sit above it.
-  return <Stage3D key={String(full)} graph={graph} mode="market" selectedId={sel} onSelect={setSel} head={head} className="h-[max(26rem,calc(100svh-11rem))]" />
+  return <Stage3D key={String(full)} memo={`${memo}|${full}`} graph={graph} mode="market" selectedId={sel} onSelect={setSel} head={head} className="h-[max(26rem,calc(100svh-11rem))]" />
 }
 
 /**
@@ -309,7 +294,7 @@ export function DiscoverPanel({ artifact }: { artifact: Artifact }) {
             {tab === 'links' && <Details d={d} />}
             {tab === 'more' && <More d={d} />}
             {tab === 'routes' && <RoutesTab d={d} />}
-            {tab === 'graph' && <GraphTab key={key} d={d} busy={busy} onScope={(depth, breadth) => void rerun(run.picks, { depth, breadth })} />}
+            {tab === 'graph' && <GraphTab key={key} memo={`${artifact.id}|${key}`} d={d} busy={busy} onScope={(depth, breadth) => void rerun(run.picks, { depth, breadth })} />}
           </div>
         </section>
         <div className="space-y-3">
