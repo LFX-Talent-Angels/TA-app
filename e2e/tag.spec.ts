@@ -194,3 +194,12 @@ test('a list can be tagged instead', async ({ page }) => {
   await log(page).getByRole('button', { name: 'Open Tagging: skills.csv in the canvas' }).click()
   await expect(canvas(page).getByRole('tab', { name: 'Tagging: skills.csv' })).toBeVisible()
 })
+
+test('the sample card attaches a list with assumptions, ready to check', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: /attach a sample list of needs/ }).click()
+  await expect(chip(page)).toContainText('market-needs-uca.csv')
+  await expect(chip(page)).toContainText('list · 12 items · with your assumptions')
+  await chip(page).getByRole('button', { name: 'Check our assumptions' }).click()
+  await expect(canvas(page).getByRole('heading', { name: 'Your assumptions checked' })).toBeVisible()
+})
