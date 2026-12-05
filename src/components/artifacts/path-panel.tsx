@@ -3,6 +3,7 @@ import { ArrowRight } from 'lucide-react'
 import type { PathfindResponse, PathfindSuite, RoadmapResponse } from '@/api/types'
 import { CanvasScope, NodeLink } from '@/components/node-link'
 import { DisambiguationPicker } from '@/components/disambiguation-picker'
+import { SearchedLine } from '@/components/suite-status'
 import { TabList } from '@/components/tab-list'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -18,10 +19,10 @@ function Skills({ title, items }: { title: string; items: { id: string; label: s
       {items.length === 0 ? (
         <p className="mt-1 text-sm text-muted-foreground">None.</p>
       ) : (
-        <ul className="mt-1.5 flex flex-wrap gap-1.5">
+        <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
           {items.map((s) => (
             <li key={s.id}>
-              <NodeLink id={s.id} label={s.label} className="rounded-full border bg-card px-2.5 py-0.5 text-sm hover:border-primary hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">{s.label}</NodeLink>
+              <NodeLink id={s.id} label={s.label} className="-mx-1 rounded px-1 font-serif text-[15px] hover:bg-muted">{s.label}</NodeLink>
             </li>
           ))}
         </ul>
@@ -37,9 +38,9 @@ function Routes({ p, suite, onShowOnMap }: { p: PathfindSuite; suite: string; on
   const shown = all ? routes : routes.slice(0, 5)
   return (
     <div className="space-y-3">
-      <ul className="space-y-2">
+      <ul className="divide-y border-y">
         {shown.map((r, i) => (
-          <li key={i} className="rounded-lg border bg-card p-3">
+          <li key={i} className="py-3">
             <ol className="flex flex-wrap items-center gap-1.5" aria-label={`Route ${i + 1}`}>
               {r.labels.map((l, j) => (
                 <li key={j} className="flex items-center gap-1.5">
@@ -73,7 +74,7 @@ function Order({ rm, p, suite }: { rm: RoadmapResponse | undefined; p: PathfindS
         {lo.length === 0 && <p className="text-sm text-muted-foreground">No learning order for {suiteLabel(suite)}.</p>}
         <ol className="space-y-2">
           {lo.map((s) => (
-            <li key={s.step} className="rounded-lg border bg-card p-3">
+            <li key={s.step} className="border-t pt-2">
               <h4 className="text-sm font-semibold">Step {s.step}</h4>
               <ul className="mt-1 list-disc pl-5 text-sm">{s.items.map((i) => <li key={i.label}>{i.label}{i.stated && <Badge variant="secondary" className="ml-2">stated prerequisite</Badge>}</li>)}</ul>
               {s.more > 0 && <p className="mt-1 text-xs text-muted-foreground">+{s.more} more not shown</p>}
@@ -89,7 +90,7 @@ function Order({ rm, p, suite }: { rm: RoadmapResponse | undefined; p: PathfindS
     <div className="space-y-3">
       <ol className="space-y-2">
         {steps.map((s) => (
-          <li key={s.step} className="rounded-lg border bg-card p-3">
+          <li key={s.step} className="border-t pt-2">
             <h4 className="text-sm font-semibold">Step {s.step}{s.name && !/^step\s*\d+$/i.test(s.name) ? `: ${s.name}` : ''}</h4>
             <ul className="mt-1.5 space-y-1.5">
               {s.items.map((i) => (
@@ -145,17 +146,21 @@ function SuitePath({ suite, p, rm, view, onView, onPick, onShowOnMap }: {
   const ids = `pv-${domKey(suite)}`
   return (
     <div className="space-y-6">
-      <p className="text-sm">
-        {p.start ? <NodeLink id={p.start.id} label={p.start.label} className="font-medium underline-offset-2 hover:underline">{p.start.label}</NodeLink> : null}
-        <ArrowRight className="mx-2 inline size-4 text-muted-foreground" aria-hidden />
-        {p.target ? <NodeLink id={p.target.id} label={p.target.label} className="font-medium underline-offset-2 hover:underline">{p.target.label}</NodeLink> : null}
-        {typeof p.confidence === 'number' && <span className="ml-2 text-xs text-muted-foreground">match confidence {Math.round(p.confidence * 100)}%</span>}
-      </p>
+      <div>
+        <h2 className="font-serif text-[21px] font-semibold leading-tight">
+          {p.start ? <NodeLink id={p.start.id} label={p.start.label} className="rounded hover:underline">{p.start.label}</NodeLink> : null}
+          <span className="text-muted-foreground"> to </span>
+          {p.target ? <NodeLink id={p.target.id} label={p.target.label} className="rounded hover:underline">{p.target.label}</NodeLink> : null}
+        </h2>
+        <p className="text-[13px] text-muted-foreground">
+          {suiteLabel(suite)}{typeof p.confidence === 'number' ? `, match confidence ${Math.round(p.confidence * 100)}%` : ''}
+        </p>
+      </div>
       <TabList label="Path views" idPrefix={ids} value={view} onChange={(v) => onView(v as View)} tabs={VIEWS} />
       <div role="tabpanel" id={`${ids}-panel-${view}`} aria-labelledby={`${ids}-tab-${view}`}>
       {view === 'gap' && <section aria-label="Skill gap" className="space-y-3">
         <h3 className="text-lg font-semibold">Skill gap</h3>
-        {p.gap_too_large && <p role="note" className="rounded-md border border-beacon/60 bg-beacon/10 p-3 text-sm">The gap is a near-complete retrain between these two jobs.</p>}
+        {p.gap_too_large && <p role="note" className="border-l-2 border-foreground pl-3 text-sm">The gap is a near-complete retrain between these two jobs.</p>}
         {gap ? (
           <div className="space-y-4">
             <Skills title="Essential" items={gap.essential} />
@@ -181,16 +186,18 @@ function SuitePath({ suite, p, rm, view, onView, onPick, onShowOnMap }: {
  *  no pathfind data (gap, routes) alongside it, just the learning order per taxonomy. */
 function RoadmapOnlyView({ rm }: { rm: RoadmapResponse }) {
   const suites = Object.keys(rm.suites)
-  const [tab, setTab] = useState(suites[0] ?? '')
-  const active = suites.includes(tab) ? tab : suites[0]
+  const searched = suites.filter((s) => rm.suites[s].status !== 'not_searched')
+  const [tab, setTab] = useState('')
+  const active = searched.includes(tab) ? tab : searched[0]
   if (!active) return <p className="text-sm text-muted-foreground">No roadmap data.</p>
   const fakeP: PathfindSuite = { status: 'ok', warnings: [] }
   return (
     <div className="space-y-4">
-      <TabList label="Taxonomy" idPrefix="rm" value={active} onChange={setTab} tabs={suites.map((s) => [s, `${suiteLabel(s)}: ${statusLabel(rm.suites[s].status)}`] as const)} />
-      <div role="tabpanel" id={`rm-panel-${active}`} aria-labelledby={`rm-tab-${active}`}>
+      {searched.length > 1 && <TabList label="Taxonomy" idPrefix="rm" value={active} onChange={setTab} tabs={searched.map((s) => [s, `${suiteLabel(s)}: ${statusLabel(rm.suites[s].status)}`] as const)} />}
+      <div {...(searched.length > 1 && { role: 'tabpanel', id: `rm-panel-${active}`, 'aria-labelledby': `rm-tab-${active}` })}>
         <Order rm={rm} p={fakeP} suite={active} />
       </div>
+      <SearchedLine statuses={Object.fromEntries(suites.map((s) => [s, rm.suites[s].status]))} />
       <p className="text-xs text-muted-foreground">{rm.meaning}</p>
     </div>
   )
@@ -222,7 +229,8 @@ export function PathPanel({ artifact }: { artifact: Artifact }) {
 
   const data = pf!
   const statusFor = (s: string) => data.suites[s]?.status ?? rm?.suites[s]?.status ?? 'ok'
-  const suiteNames = [...new Set([...Object.keys(data.suites), ...Object.keys(rm?.suites ?? {})])]
+  const allSuites = [...new Set([...Object.keys(data.suites), ...Object.keys(rm?.suites ?? {})])]
+  const suiteNames = allSuites.filter((x) => statusFor(x) !== 'not_searched')
   const active = tab && suiteNames.includes(tab)
     ? tab
     : (suiteNames.find((s) => statusFor(s) === 'ambiguous') ?? suiteNames.find((s) => statusFor(s) === 'ok') ?? suiteNames[0])
@@ -239,14 +247,14 @@ export function PathPanel({ artifact }: { artifact: Artifact }) {
       <div className="space-y-5">
         {active && (
           <div className="space-y-5">
-            <TabList
+            {suiteNames.length > 1 && <TabList
               label="Taxonomy"
               idPrefix={`path-${domKey(artifact.id)}`}
               value={active}
               onChange={setTab}
               tabs={suiteNames.map((x) => [x, `${suiteLabel(x)}: ${statusLabel(statusFor(x))}`] as const)}
-            />
-            <div role="tabpanel" id={`path-${domKey(artifact.id)}-panel-${active}`} aria-labelledby={`path-${domKey(artifact.id)}-tab-${active}`}>
+            />}
+            <div {...(suiteNames.length > 1 && { role: 'tabpanel', id: `path-${domKey(artifact.id)}-panel-${active}`, 'aria-labelledby': `path-${domKey(artifact.id)}-tab-${active}` })}>
               <SuitePath
                 suite={active}
                 p={data.suites[active] ?? { status: statusFor(active), warnings: [] }}
@@ -257,6 +265,7 @@ export function PathPanel({ artifact }: { artifact: Artifact }) {
                 onShowOnMap={(startId, targetId) => requestComposer(`/map --route ${startId} | ${targetId}`, true)}
               />
             </div>
+            <SearchedLine statuses={Object.fromEntries(allSuites.map((x) => [x, statusFor(x)]))} />
             <p className="text-xs text-muted-foreground">{data.meaning}</p>
           </div>
         )}

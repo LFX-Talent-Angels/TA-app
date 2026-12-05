@@ -34,7 +34,7 @@ export function Settings() {
       <Card>
         <CardHeader className="flex-row items-start justify-between gap-4">
           <div>
-            <CardTitle className="font-heading text-lg">Connection</CardTitle>
+            <CardTitle className="text-[17px]">Connection</CardTitle>
             <CardDescription>Reported by the API at {mock ? 'sample data' : API_URL}/v1/health. Taxonomy status shows once, as the dot in the header.</CardDescription>
           </div>
           <Button variant="outline" size="sm" onClick={refresh} disabled={loading}>

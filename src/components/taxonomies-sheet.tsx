@@ -88,12 +88,12 @@ export function TaxonomiesSheet({ open, onOpenChange }: { open: boolean; onOpenC
 
         <section aria-labelledby="scope-heading" className="space-y-2">
           <h3 id="scope-heading" className="font-heading text-base font-medium">Default scope</h3>
-          <p className="text-sm text-muted-foreground">Used by every command. Each run can still override it under Advanced.</p>
+          <p className="text-sm text-muted-foreground">Used by every command. A map can still override it under Scope.</p>
           <ul className="space-y-2">
             {TAXONOMIES.map((t) => {
               const live = health?.suites.find((s) => s.name === t.id)
               return (
-                <li key={t.id} className="rounded-lg border p-3">
+                <li key={t.id} className="border-t pt-2">
                   <div className="flex items-start gap-2">
                     <input
                       id={`scope-${t.id}`}

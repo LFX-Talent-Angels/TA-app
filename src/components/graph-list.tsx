@@ -13,7 +13,7 @@ export function GraphList({ graph, selectedId, onSelect }: Props) {
   const [open, setOpen] = useState(false)
   const name = new Map(graph.nodes.map((n) => [n.id, n.label]))
   return (
-    <details onToggle={(e) => setOpen(e.currentTarget.open)} className="rounded-lg border bg-card p-3">
+    <details onToggle={(e) => setOpen(e.currentTarget.open)} className="border-t pt-3">
       <summary className="cursor-pointer select-none text-sm font-medium">List view ({graph.nodes.length} nodes, {graph.edges.length} links)</summary>
       {open && (
         <div className="mt-3 grid gap-6">

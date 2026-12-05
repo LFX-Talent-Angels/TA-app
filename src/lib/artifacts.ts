@@ -111,15 +111,15 @@ function titleFor(kind: 'map' | 'successors' | 'discover', output: Record<string
     const query = String((output as { query?: unknown }).query ?? '')
     const nodes = ((output as { nodes?: { id?: unknown; label?: unknown }[] }).nodes ?? [])
     const start = nodes.find((n) => n.id === query)
-    return `Map · ${start?.label != null ? String(start.label) : query}`
+    return `Map: ${start?.label != null ? String(start.label) : query}`
   }
-  if (kind === 'successors') return `What comes next · ${String((output as { x?: unknown }).x ?? '')}`
+  if (kind === 'successors') return `What comes next: ${String((output as { x?: unknown }).x ?? '')}`
   const items = (output as { items?: unknown[] }).items ?? []
-  return `Market list · ${items.length} ${items.length === 1 ? 'item' : 'items'}`
+  return `Market list: ${items.length} ${items.length === 1 ? 'item' : 'items'}`
 }
 
 function pathTitle(from: string, to: string): string {
-  return `Path · ${from || '\u2026'} \u2192 ${to || '\u2026'}`
+  return `Path: ${from || '\u2026'} to ${to || '\u2026'}`
 }
 
 /** `pathfind` and `roadmap` outputs carry their start/target labels per suite rather than at the

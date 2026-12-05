@@ -1,6 +1,6 @@
 import { DisambiguationPicker, type Candidate } from '@/components/disambiguation-picker'
-import { Badge } from '@/components/ui/badge'
-import { statusLabel, suiteLabel, warningLabel } from '@/lib/suites'
+import { useWorkspace } from '@/components/workspace'
+import { suiteLabel, warningLabel } from '@/lib/suites'
 
 export interface SuiteState {
   status: string
@@ -17,19 +17,25 @@ interface Props {
   noDataText: string
 }
 
-/** One line per taxonomy: what happened there. Ambiguity goes to the shared picker; nothing is guessed. */
-export function SuiteStatus({ suites, onPick, noDataText }: Props) {
+/** One sentence for the scope: what was searched, what was not, and a way to change it. */
+export function SearchedLine({ statuses, onChange }: { statuses: Record<string, string>; onChange?: () => void }) {
+  const { openTaxonomies } = useWorkspace()
+  const names = (searched: boolean) => Object.keys(statuses).filter((k) => (statuses[k] !== 'not_searched') === searched).map(suiteLabel).join(', ')
+  const yes = names(true)
+  const no = names(false)
+  return (
+    <p className="text-[13px] text-muted-foreground" data-testid="searched-line">
+      {yes ? `Searched ${yes}. ` : ''}{no ? `Not searched: ${no}. ` : ''}
+      <button type="button" onClick={onChange ?? openTaxonomies} className="rounded underline underline-offset-2 hover:text-foreground">Change</button>
+    </p>
+  )
+}
+
+/** What happened in each taxonomy. Ambiguity goes to the shared picker; nothing is guessed. */
+export function SuiteStatus({ suites, onPick, noDataText, onChangeScope }: Props & { onChangeScope?: () => void }) {
   return (
     <section aria-label="Taxonomy status" className="space-y-3">
-      <ul className="flex flex-wrap gap-1.5">
-        {Object.entries(suites).map(([name, s]) => (
-          <li key={name}>
-            <Badge variant={s.status === 'ambiguous' ? 'default' : s.status === 'mapped' || s.status === 'ok' ? 'secondary' : 'outline'}>
-              {suiteLabel(name)}: {statusLabel(s.status)}
-            </Badge>
-          </li>
-        ))}
-      </ul>
+      <SearchedLine statuses={Object.fromEntries(Object.entries(suites).map(([k, s]) => [k, s.status]))} onChange={onChangeScope} />
       {Object.entries(suites).map(([name, s]) => {
         const notes = (s.warnings ?? []).filter((w) => !w.startsWith('start_is_id_of') && !w.startsWith('ranked:'))
         return (

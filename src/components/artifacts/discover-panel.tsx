@@ -4,8 +4,7 @@ import { api } from '@/api/client'
 import type { DiscoverRequest, DiscoverResponse } from '@/api/types'
 import { CanvasScope, NodeLink } from '@/components/node-link'
 import { DisambiguationPicker } from '@/components/disambiguation-picker'
-import { GraphView } from '@/components/graph-view'
-import { KindLegend } from '@/components/kind-legend'
+import { GraphStage } from '@/components/graph-stage'
 import { NodePanel } from '@/components/node-panel'
 import { TabList } from '@/components/tab-list'
 import { Badge } from '@/components/ui/badge'
@@ -25,10 +24,10 @@ function Summary({ d }: { d: DiscoverResponse }) {
     ['Items resolved', s.resolved_items], ['Links', s.links], ['Connectors', s.connectors], ['Clusters', s.clusters], ['Not in any taxonomy', s.not_in_any_taxonomy],
   ]
   return (
-    <dl aria-label="Summary" className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border @lg:grid-cols-5">
+    <dl aria-label="Summary" className="flex flex-wrap gap-x-6 gap-y-2">
       {cells.map(([k, v]) => (
-        <div key={k} className="bg-card p-3">
-          <dd className="font-heading text-xl font-semibold tabular-nums">{v}{k === 'Items resolved' ? <span className="text-sm font-normal text-muted-foreground"> of {s.items}</span> : null}</dd>
+        <div key={k}>
+          <dd className="text-[21px] font-semibold tabular-nums">{v}{k === 'Items resolved' ? <span className="text-sm font-normal text-muted-foreground"> of {s.items}</span> : null}</dd>
           <dt className="text-xs text-muted-foreground">{k}</dt>
         </div>
       ))}
@@ -38,7 +37,7 @@ function Summary({ d }: { d: DiscoverResponse }) {
 
 function ItemsTable({ d }: { d: DiscoverResponse }) {
   return (
-    <div className="overflow-x-auto rounded-lg border bg-card">
+    <div className="overflow-x-auto border-y">
       <table className="w-full text-sm">
         <caption className="sr-only">How each item on your list was matched</caption>
         <thead className="text-left text-xs text-muted-foreground">
@@ -82,12 +81,12 @@ function Unclear({ d, chosen, setChosen, onRerun, applied, busy }: { d: Discover
       {mine.length > 0 && (
         <p className="text-sm" data-testid="applied-picks"><strong>Applied in these results ({mine.length}):</strong> {mine.map((m) => `${m.item} = ${m.label} (${suiteLabel(m.suite)})`).join('; ')}.</p>
       )}
-      <ul className="space-y-2">
+      <ul className="divide-y border-y">
         {[...byItem].map(([item, suites]) => {
           const n = chosen.filter((c) => c.item === item).length
           return (
             <li key={item}>
-              <details className="rounded-lg border bg-card p-3">
+              <details className="py-2">
                 <summary className="cursor-pointer select-none text-sm font-medium">{item} <span className="font-normal text-muted-foreground">unclear in {suites.map((s) => suiteLabel(s.suite)).join(', ')}{n ? ` · ${n} picked` : ''}</span></summary>
                 <div className="mt-3 space-y-3">
                   {suites.map((s) => (
@@ -121,9 +120,9 @@ function Details({ d }: { d: DiscoverResponse }) {
       <section aria-label="Direct links" className="space-y-2">
         <h4 className="text-base font-semibold">Direct links ({d.links.length})</h4>
         {d.links.length === 0 ? <p className="text-sm text-muted-foreground">None found.</p> : (
-          <ul className="space-y-1.5">
+          <ul className="divide-y border-y">
             {d.links.map((l, i) => (
-              <li key={i} className="flex flex-wrap items-center gap-x-2 rounded-md border bg-card px-3 py-1.5 text-sm">
+              <li key={i} className="flex flex-wrap items-center gap-x-2 py-1.5 text-sm">
                 <NodeLink id={l.a_id} label={l.a} className="font-medium hover:underline">{l.a}</NodeLink>
                 <ArrowRight className="size-3.5 text-muted-foreground" aria-hidden />
                 <NodeLink id={l.b_id} label={l.b} className="font-medium hover:underline">{l.b}</NodeLink>
@@ -135,9 +134,9 @@ function Details({ d }: { d: DiscoverResponse }) {
       </section>
       <section aria-label="Connectors" className="space-y-2">
         <h4 className="text-base font-semibold">Connectors ({d.connectors.length})</h4>
-        <ol className="space-y-1.5">
+        <ol className="divide-y border-y">
           {d.connectors.map((c) => (
-            <li key={c.id} className="rounded-md border bg-card px-3 py-2 text-sm">
+            <li key={c.id} className="py-2 text-sm">
               <div className="flex flex-wrap items-center gap-1.5">
                 <NodeLink id={c.id} label={c.label} className="font-medium hover:underline">{c.label}</NodeLink>
                 <span className="text-xs text-muted-foreground">{c.kind} {'·'} {suiteLabel(c.suite)} {'·'} {c.item_count} items</span>
@@ -161,7 +160,7 @@ function More({ d }: { d: DiscoverResponse }) {
         <h4 className="text-base font-semibold">Clusters ({d.clusters.length})</h4>
         {d.clusters.length === 0 && <p className="text-sm text-muted-foreground">None.</p>}
         {d.clusters.map((c) => (
-          <div key={c.name} className="rounded-md border bg-card p-3 text-sm">
+          <div key={c.name} className="border-t pt-2 text-sm">
             <p className="font-medium">{c.name} <span className="font-normal text-muted-foreground">({c.size} items)</span></p>
             <p className="mt-1">{c.items.join(', ')}</p>
             <p className="mt-1 text-xs text-muted-foreground">Held together by: {c.connectors.join(', ')}</p>
@@ -177,9 +176,9 @@ function More({ d }: { d: DiscoverResponse }) {
       <section aria-label="Guesses" className="space-y-2">
         <h4 className="text-base font-semibold">Guesses you gave ({d.guesses.length})</h4>
         {d.guesses.length === 0 ? <p className="text-sm text-muted-foreground">None.</p> : (
-          <ul className="space-y-1.5">
+          <ul className="divide-y border-y">
             {d.guesses.map((g, i) => (
-              <li key={i} className="rounded-md border bg-card px-3 py-2 text-sm">
+              <li key={i} className="py-2 text-sm">
                 {g.item} {'→'} {g.related_to} <Badge variant={verdict(g.verdict)} className="ml-1">{g.verdict.replaceAll('_', ' ')}</Badge>
                 <span className="block text-xs text-muted-foreground">{g.detail}</span>
               </li>
@@ -194,9 +193,9 @@ function More({ d }: { d: DiscoverResponse }) {
 function RoutesTab({ d }: { d: DiscoverResponse }) {
   if (d.routes.length === 0) return <p className="text-sm text-muted-foreground">No routes between your items.</p>
   return (
-    <ul className="space-y-2">
+    <ul className="divide-y border-y">
       {d.routes.map((r, i) => (
-        <li key={i} className="rounded-lg border bg-card p-3">
+        <li key={i} className="py-3">
           <p className="mb-1.5 text-sm font-medium">{r.a} {'→'} {r.b} <span className="font-normal text-muted-foreground">{suiteLabel(r.suite)}</span></p>
           <ol className="flex flex-wrap items-center gap-1.5" aria-label={`Route from ${r.a} to ${r.b}`}>
             {r.stops.map((s, j) => (
@@ -227,12 +226,18 @@ function GraphTab({ d, k }: { d: DiscoverResponse; k: string }) {
           <input type="checkbox" className="size-4 accent-primary" checked={full} onChange={(e) => { setFull(e.target.checked); setSel(null) }} /> Show full graph
         </label>
       </div>
-      {full && graph.nodes.length > 150 && <p role="note" className="rounded-md border border-beacon/60 bg-beacon/10 p-3 text-sm">This is a large graph. Labels appear as you zoom in.</p>}
-      <div className="grid gap-4 @2xl:grid-cols-[1fr_18rem]">
-        <GraphView key={`${k}-${full}`} nodes={graph.nodes} edges={graph.edges} layout="concentric" selectedId={sel} onSelect={setSel} label={`Graph of your list: ${graph.nodes.length} nodes and ${graph.edges.length} links.`} />
-        {node ? <NodePanel node={node} onAsk={(n) => requestComposer(`tell me about ${n.label}`, false, { nodeId: n.id, label: n.label })} /> : <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">Select a node to see its details. Thick outlines are your own items.</p>}
-      </div>
-      <KindLegend kinds={[...new Set(graph.nodes.map((n) => n.kind))]} />
+      {full && graph.nodes.length > 150 && <p role="note" className="text-[13px] text-muted-foreground">This is a large graph. Labels appear as you zoom in.</p>}
+      <p className="text-[13px] text-muted-foreground">Thick outlines are your own items.</p>
+      <GraphStage
+        key={`${k}-${full}`}
+        nodes={graph.nodes}
+        edges={graph.edges}
+        layout="concentric"
+        selectedId={sel}
+        onSelect={setSel}
+        label={`Graph of your list: ${graph.nodes.length} nodes and ${graph.edges.length} links.`}
+        panel={node && <NodePanel node={node} onClose={() => setSel(null)} onAsk={(n) => requestComposer(`tell me about ${n.label}`, false, { nodeId: n.id, label: n.label })} />}
+      />
     </div>
   )
 }
@@ -279,7 +284,7 @@ export function DiscoverPanel({ artifact }: { artifact: Artifact }) {
     <CanvasScope>
       <div className="space-y-6">
         {delta && (
-          <p role="status" data-testid="delta" className="rounded-lg border border-primary/50 bg-accent p-3 text-sm font-medium">
+          <p role="status" data-testid="delta" className="border-l-2 border-foreground pl-3 text-sm font-medium">
             {delta.length ? `With your picks: ${delta.map((x) => `${x.label} ${x.before} → ${x.after}`).join(', ')}.` : 'With your picks the totals did not change.'}
           </p>
         )}

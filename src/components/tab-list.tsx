@@ -1,6 +1,7 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react'
 import { X } from 'lucide-react'
 import { domKey as toDomKey } from '@/lib/artifacts'
+import { cn } from '@/lib/utils'
 
 interface Props {
   label: string
@@ -46,7 +47,12 @@ export function TabList({ label, idPrefix, tabs, value, onChange, onClose, domKe
   }
 
   return (
-    <div role="tablist" aria-label={label} onKeyDown={onKey} className="flex flex-wrap gap-1.5">
+    <div
+      role="tablist"
+      aria-label={label}
+      onKeyDown={onKey}
+      className={cn('flex gap-x-4', scroll ? 'min-w-0 flex-1 overflow-x-auto px-1.5 [scrollbar-width:none]' : 'flex-wrap border-b')}
+    >
       {tabs.map(([id, name]) => (
         <button
           key={id}
@@ -59,16 +65,19 @@ export function TabList({ label, idPrefix, tabs, value, onChange, onClose, domKe
           aria-keyshortcuts={onClose ? 'Delete' : undefined}
           tabIndex={id === value ? 0 : -1}
           onClick={() => onChange(id)}
-          className="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring aria-selected:border-primary aria-selected:bg-primary aria-selected:text-primary-foreground"
+          className={cn(
+            'group/tab inline-flex shrink-0 items-center gap-1.5 border-b-2 border-transparent text-[13px] text-muted-foreground hover:text-foreground focus-visible:-outline-offset-2 aria-selected:border-foreground aria-selected:font-medium aria-selected:text-foreground',
+            scroll ? 'h-[47px]' : '-mb-px py-1.5',
+          )}
         >
-          {name}
+          <span className={cn('whitespace-nowrap', scroll && 'max-w-56 truncate')} title={scroll ? name : undefined}>{name}</span>
           {onClose && (
             <span
               aria-hidden
               data-close={name}
               title="Close (Delete)"
               onClick={(e) => { e.stopPropagation(); onClose(id) }}
-              className="-mr-1.5 rounded p-0.5 hover:bg-foreground/20"
+              className="-mr-1 rounded p-0.5 opacity-0 hover:bg-muted group-hover/tab:opacity-100 group-aria-selected/tab:opacity-100"
             >
               <X className="size-3.5" />
             </span>

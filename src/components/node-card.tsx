@@ -28,7 +28,7 @@ function Neighbours({ id, map }: { id: string; map: MapResponse }) {
               const n = label.get(other)
               return (
                 <li key={other}>
-                  <NodeLink id={other} label={n?.label} className="inline-flex items-baseline gap-1.5 rounded-full border bg-card px-3 py-1 text-sm hover:border-primary hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">
+                  <NodeLink id={other} label={n?.label} className="-mx-1 inline-flex items-baseline gap-1.5 rounded px-1 text-sm hover:bg-muted">
                     <span>{n?.label ?? other}</span>
                     {n && <span className="text-xs text-muted-foreground">{n.kind} {'·'} {suiteLabel(n.suite)}</span>}
                   </NodeLink>
@@ -61,11 +61,8 @@ export function NodeCard({ node, cite, map, variant = 'page' }: Props) {
   return (
     <article className="space-y-8">
       <header>
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge>{node.kind}</Badge>
-          <Badge variant="secondary">{suiteLabel(node.suite)}</Badge>
-        </div>
-        <Heading className={variant === 'page' ? 'mt-2 text-balance text-3xl font-semibold' : 'mt-2 text-balance text-xl font-semibold'}>{node.pref_label}</Heading>
+        <p className="text-[13px] text-muted-foreground">{node.kind} in {suiteLabel(node.suite)}</p>
+        <Heading className={variant === 'page' ? 'mt-1 text-balance font-serif text-[28px] font-semibold leading-tight' : 'mt-1 text-balance font-serif text-[21px] font-semibold leading-tight'}>{node.pref_label}</Heading>
         <p className="mt-2 text-sm text-muted-foreground">
           Source: {suiteLabel(node.source)}, id{' '}
           {link ? (
@@ -95,16 +92,16 @@ export function NodeCard({ node, cite, map, variant = 'page' }: Props) {
 
       {node.description && (
         <section aria-label="Description">
-          <h3 className="text-lg font-semibold">Description</h3>
-          <p className="mt-1 max-w-prose text-pretty leading-relaxed">{node.description}</p>
+          <h3 className="text-[15px] font-semibold">Description</h3>
+          <p className="mt-1 max-w-[68ch] text-pretty font-serif text-base leading-[1.55]">{node.description}</p>
           <p className="mt-1 text-xs text-muted-foreground">Official text from {suiteLabel(node.source)}.</p>
         </section>
       )}
 
       {node.alt_labels.length > 0 && (
         <section aria-label="Also called">
-          <h3 className="text-lg font-semibold">Also called</h3>
-          <ul className="mt-1.5 flex flex-wrap gap-1.5">
+          <h3 className="text-[15px] font-semibold">Also called</h3>
+          <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
             {node.alt_labels.map((a) => <li key={a}><Badge variant="outline">{a}</Badge></li>)}
           </ul>
         </section>
@@ -112,10 +109,10 @@ export function NodeCard({ node, cite, map, variant = 'page' }: Props) {
 
       {facts.length > 0 && (
         <section aria-label="Published facts">
-          <h3 className="text-lg font-semibold">Published facts</h3>
-          <dl className="mt-2 divide-y rounded-lg border bg-card">
+          <h3 className="text-[15px] font-semibold">Published facts</h3>
+          <dl className="mt-2 divide-y border-y">
             {facts.map((f) => (
-              <div key={f.label} className="flex flex-wrap items-baseline justify-between gap-x-4 px-4 py-2.5">
+              <div key={f.label} className="flex flex-wrap items-baseline justify-between gap-x-4 py-2">
                 <dt className="text-sm text-muted-foreground">{f.label}</dt>
                 <dd className="text-sm"><span className="font-medium">{f.value}</span> <span className="text-muted-foreground">({f.source})</span></dd>
               </div>
@@ -125,7 +122,7 @@ export function NodeCard({ node, cite, map, variant = 'page' }: Props) {
       )}
 
       <section aria-label="Direct links">
-        <h3 className="text-lg font-semibold">Direct links</h3>
+        <h3 className="text-[15px] font-semibold">Direct links</h3>
         <div className="mt-2">
           {map ? <Neighbours id={node.id} map={map} /> : <p role="status" className="text-sm text-muted-foreground">Loading links{'…'}</p>}
         </div>

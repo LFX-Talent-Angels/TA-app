@@ -25,11 +25,11 @@ test('/map opens a canvas tab, Expand adds nodes, and chat keeps a summary card'
   await page.goto('/')
   await send(page, '/map use object-oriented programming')
 
-  await expect(tab(page, /^Map · use object-oriented programming$/)).toHaveAttribute('aria-selected', 'true')
+  await expect(tab(page, /^Map: use object-oriented programming$/)).toHaveAttribute('aria-selected', 'true')
   await expect(canvas(page).getByTestId('graph-counts')).toContainText('21 nodes')
   await expect(canvas(page).locator('canvas').first()).toBeVisible()
   expect((await canvas(page).getByRole('img', { name: /^Graph of/ }).boundingBox())!.width).toBeGreaterThan(300)
-  await expect(card(page, 'map')).toContainText('21 nodes · 50 links')
+  await expect(card(page, 'map')).toContainText('21 nodes, 50 links')
   await expect(page.getByRole('log').locator('canvas')).toHaveCount(0)
   await shot(page, 'map')
 
@@ -40,7 +40,8 @@ test('/map opens a canvas tab, Expand adds nodes, and chat keeps a summary card'
   await expect(card(page, 'map')).toContainText('24 nodes')
 
   // Re-run with another depth goes through chat and lands on the same tab.
-  await canvas(page).getByRole('form', { name: 'Re-run map' }).getByRole('button', { name: 'Re-run' }).click()
+  await canvas(page).getByRole('button', { name: 'Scope' }).click()
+  await page.getByRole('form', { name: 'Re-run map' }).getByRole('button', { name: 'Re-run' }).click()
   await expect(page.getByRole('log')).toContainText('--depth 2 --breadth 4')
   await expect(canvas(page).getByRole('tablist', { name: 'Open artifacts' }).getByRole('tab')).toHaveCount(1)
 })
@@ -49,7 +50,7 @@ test('a path question opens a Path tab, and Show on map opens a map tab', async 
   await page.goto('/')
   await send(page, 'path from web developer to software developer')
 
-  await expect(tab(page, /^Path · web developer → software developer$/)).toHaveAttribute('aria-selected', 'true')
+  await expect(tab(page, /^Path: web developer to software developer$/)).toHaveAttribute('aria-selected', 'true')
   await expect(canvas(page).getByRole('heading', { name: 'Skill gap' })).toBeVisible()
   const views = canvas(page).getByRole('tablist', { name: 'Path views' })
   await views.getByRole('tab', { name: 'Learning order' }).click()
@@ -59,18 +60,18 @@ test('a path question opens a Path tab, and Show on map opens a map tab', async 
 
   await canvas(page).getByRole('button', { name: 'Show on map' }).click()
   await expect(page.getByRole('log')).toContainText('/map --route')
-  await expect(tab(page, /^Map · /)).toHaveAttribute('aria-selected', 'true')
+  await expect(tab(page, /^Map: /)).toHaveAttribute('aria-selected', 'true')
   await expect(canvas(page).getByTestId('graph-counts')).toContainText('route is highlighted')
 
   // Arrow keys move between tabs.
-  await tab(page, /^Map · /).press('ArrowLeft')
-  await expect(tab(page, /^Path · /)).toHaveAttribute('aria-selected', 'true')
+  await tab(page, /^Map: /).press('ArrowLeft')
+  await expect(tab(page, /^Path: /)).toHaveAttribute('aria-selected', 'true')
 })
 
 test('/successors shows the legend', async ({ page }) => {
   await page.goto('/')
   await send(page, '/successors marketing principles')
-  await expect(tab(page, /^What comes next · marketing principles$/)).toBeVisible()
+  await expect(tab(page, /^What comes next: marketing principles$/)).toBeVisible()
   const legend = canvas(page).getByRole('region', { name: 'Legend' })
   await expect(legend).toContainText('Stated.')
   await expect(legend).toContainText('Policy.')
@@ -79,14 +80,14 @@ test('/successors shows the legend', async ({ page }) => {
 test('a market list opens a discover tab; a pick and re-run show the delta', async ({ page }) => {
   await page.goto('/')
   await send(page, 'connect these: SQL, Python, statistics')
-  await expect(tab(page, /^Market list · 7 items$/)).toHaveAttribute('aria-selected', 'true')
+  await expect(tab(page, /^Market list: 7 items$/)).toHaveAttribute('aria-selected', 'true')
 
   const unclear = canvas(page).getByRole('region', { name: 'Unclear items' })
   await unclear.locator('summary').first().click()
   await unclear.getByRole('group').first().getByRole('button').first().click()
   await unclear.getByRole('button', { name: /Re-run with 1 pick/ }).click()
   await expect(canvas(page).getByTestId('delta')).toContainText('links 3 → 4')
-  await expect(card(page, 'discover')).toContainText('links 3 → 4')
+  await expect(card(page, 'discover')).toContainText('4 links')
   await shot(page, 'market')
 })
 
@@ -141,6 +142,9 @@ test('chips insert a template with the cursor at the argument', async ({ page })
   await expect(ask(page)).toHaveValue('path from  to ')
   await expect.poll(caret).toBe('path from '.length)
 
+  await chips.getByRole('button', { name: 'What comes before' }).click()
+  await expect(ask(page)).toHaveValue('/predecessors ')
+
   await chips.getByRole('button', { name: 'Market list' }).click()
   await expect(ask(page)).toHaveValue('connect these: ')
   await expect(page.getByTestId('chip-hint')).toContainText('Paste your list')
@@ -175,19 +179,19 @@ test('reload restores the cards and the last tab; ?a= opens a given one', async 
   await expect(tab(page, /^What comes next/)).toHaveAttribute('aria-selected', 'true')
 
   await card(page, 'map').click()
-  await expect(tab(page, /^Map · /)).toHaveAttribute('aria-selected', 'true')
+  await expect(tab(page, /^Map: /)).toHaveAttribute('aria-selected', 'true')
   await page.reload()
   await expect(card(page, 'successors')).toBeVisible()
-  await expect(tab(page, /^Map · /)).toHaveAttribute('aria-selected', 'true')
+  await expect(tab(page, /^Map: /)).toHaveAttribute('aria-selected', 'true')
 
   // A closed tab stays closed after a reload; its card brings it back.
   await tab(page, /^What comes next/).locator('[data-close]').click()
   await page.reload()
-  await expect(tab(page, /^Map · /)).toBeVisible()
+  await expect(tab(page, /^Map: /)).toBeVisible()
   await expect(tab(page, /^What comes next/)).toHaveCount(0)
 
   // Delete closes the focused tab from the keyboard.
-  await tab(page, /^Map · /).press('Delete')
+  await tab(page, /^Map: /).press('Delete')
   await expect(canvas(page).getByRole('tab')).toHaveCount(0)
   await card(page, 'map').click()
 
@@ -227,7 +231,7 @@ test('running the same thing again focuses its tab instead of adding one', async
   await send(page, '/successors marketing principles')
   await expect(tab(page, /^What comes next/)).toHaveAttribute('aria-selected', 'true')
   await send(page, '/map use object-oriented programming')
-  await expect(tab(page, /^Map · /)).toHaveAttribute('aria-selected', 'true')
+  await expect(tab(page, /^Map: /)).toHaveAttribute('aria-selected', 'true')
   await expect(canvas(page).getByRole('tablist', { name: 'Open artifacts' }).getByRole('tab')).toHaveCount(2)
 })
 

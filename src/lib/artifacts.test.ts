@@ -80,21 +80,21 @@ describe('fromTurn: ids and titles per capability', () => {
     expect(a?.kind).toBe('map')
     expect(a?.id).toBe(artifactId('map', (map as { query: string }).query))
     // The title is the start node's label, not the id the query carried.
-    expect(a?.title).toBe('Map · use object-oriented programming')
+    expect(a?.title).toBe('Map: use object-oriented programming')
     expect(a?.output).toEqual(map)
   })
 
   it('successors', () => {
     const a = fromTurn(1, successorsResp)
     expect(a?.kind).toBe('successors')
-    expect(a?.title).toBe(`What comes next · ${(successors as { x: string }).x}`)
+    expect(a?.title).toBe(`What comes next: ${(successors as { x: string }).x}`)
   })
 
   it('roadmap opens a path artifact, in its `roadmap` slot', () => {
     const a = fromTurn(1, roadmapResp)
     expect(a?.kind).toBe('path')
     const r = roadmap as { from: string; to: string }
-    expect(a?.title).toBe(`Path · ${r.from} \u2192 ${r.to}`)
+    expect(a?.title).toBe(`Path: ${r.from} to ${r.to}`)
     expect(a?.from).toBe(r.from)
     expect(a?.to).toBe(r.to)
     expect(a?.roadmap).toEqual(roadmap)
@@ -106,7 +106,7 @@ describe('fromTurn: ids and titles per capability', () => {
     const a = fromTurn(1, pathfindResp)
     expect(a?.kind).toBe('path')
     const p = pathfind as { start: string; target: string }
-    expect(a?.title).toBe(`Path · ${p.start} \u2192 ${p.target}`)
+    expect(a?.title).toBe(`Path: ${p.start} to ${p.target}`)
     expect(a?.pathfind).toEqual(pathfind)
     expect(a?.roadmap).toBeNull()
     const b = fromTurn(2, roadmapResp)
@@ -119,7 +119,7 @@ describe('fromTurn: ids and titles per capability', () => {
     expect(a?.output).toBeNull()
     expect(a?.discover?.output).toEqual(discPlain)
     const n = (discPlain as { items: unknown[] }).items.length
-    expect(a?.title).toBe(`Market list · ${n} items`)
+    expect(a?.title).toBe(`Market list: ${n} items`)
   })
 
   it('returns null for a turn with no capability output (chat, locate, a bare command)', () => {

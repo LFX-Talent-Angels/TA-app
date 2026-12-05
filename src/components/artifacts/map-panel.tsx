@@ -1,26 +1,27 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { Loader2 } from 'lucide-react'
 import { api } from '@/api/client'
 import type { MapResponse } from '@/api/types'
 import { CanvasScope } from '@/components/node-link'
 import { GraphList } from '@/components/graph-list'
-import { GraphView } from '@/components/graph-view'
-import { KindLegend } from '@/components/kind-legend'
+import { GraphStage } from '@/components/graph-stage'
 import { NodePanel } from '@/components/node-panel'
 import { ScopeControl } from '@/components/scope-control'
 import { SuiteStatus } from '@/components/suite-status'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import type { Artifact } from '@/lib/artifacts'
 import { artifacts } from '@/lib/artifacts'
 import { fromMap, mergeGraph, type Graph } from '@/lib/graph'
 import { suitesParam, useScope } from '@/lib/scope'
+import { suiteLabel } from '@/lib/suites'
 import { useWorkspace } from '@/components/workspace'
 
 const BIG = 150
 const EMPTY: Graph = { nodes: [], edges: [] }
 
-function Rerun({ map }: { map: MapResponse }) {
+function Rerun({ map, onRun }: { map: MapResponse; onRun: () => void }) {
   const { requestComposer } = useWorkspace()
   const scope = useScope()
   const [depth, setDepth] = useState(String(map.depth ?? 2))
@@ -33,16 +34,17 @@ function Rerun({ map }: { map: MapResponse }) {
     const only = suitesParam(suites)
     const flags = `--depth ${depth} --breadth ${breadth}${only ? ` --suites ${only.join(',')}` : ''}`
     requestComposer(to ? `/map --route ${from} | ${to} ${flags}` : `/map ${from} ${flags}`, true)
+    onRun()
   }
 
   return (
-    <form onSubmit={run} aria-label="Re-run map" className="space-y-2">
+    <form onSubmit={run} aria-label="Re-run map" className="space-y-3">
       <div className="flex flex-wrap items-end gap-2">
-        <label className="text-xs text-muted-foreground">Depth<Input type="number" min={1} max={4} required value={depth} onChange={(e) => setDepth(e.target.value)} className="mt-1 h-8 w-20" /></label>
-        <label className="text-xs text-muted-foreground">Breadth<Input type="number" min={1} max={10} required value={breadth} onChange={(e) => setBreadth(e.target.value)} className="mt-1 h-8 w-20" /></label>
-        <Button type="submit" size="sm" variant="outline">Re-run</Button>
+        <label className="flex flex-col text-xs text-muted-foreground">Depth<Input type="number" min={1} max={4} required value={depth} onChange={(e) => setDepth(e.target.value)} className="mt-1 h-8 w-20" /></label>
+        <label className="flex flex-col text-xs text-muted-foreground">Breadth<Input type="number" min={1} max={10} required value={breadth} onChange={(e) => setBreadth(e.target.value)} className="mt-1 h-8 w-20" /></label>
       </div>
       <ScopeControl value={suites} onChange={setSuites} />
+      <Button type="submit" size="sm">Re-run</Button>
     </form>
   )
 }
@@ -58,6 +60,8 @@ export function MapPanel({ artifact }: { artifact: Artifact }) {
   const [expanding, setExpanding] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
   const { requestComposer } = useWorkspace()
+  const [scopeOpen, setScopeOpen] = useState(false)
+  const scopeRef = useRef<HTMLButtonElement>(null)
 
   const graph = useMemo(() => {
     const base = map ? fromMap(map) : EMPTY
@@ -84,49 +88,50 @@ export function MapPanel({ artifact }: { artifact: Artifact }) {
 
   if (!map) return <p className="text-sm text-muted-foreground">No map data for this tab yet.</p>
 
+  const start = map.nodes.find((n) => n.id === map.query)?.label ?? map.query
+  const searched = Object.entries(map.suites).filter(([, x]) => x.status !== 'not_searched').map(([k]) => suiteLabel(k)).join(', ')
+
   return (
     <CanvasScope>
       <div className="space-y-4">
-        <p data-testid="graph-counts" className="text-sm text-muted-foreground">
-          {graph.nodes.length} nodes, {graph.edges.length} links
-          {map.nodes.some((n) => n.on_route) ? '. The route is highlighted and its stops are numbered.' : ''}
-        </p>
-        <Rerun map={map} />
-        {graph.nodes.length > BIG && (
-          <p role="note" className="rounded-md border border-beacon/60 bg-beacon/10 p-3 text-sm">
-            This is a large map ({graph.nodes.length} nodes). Labels appear as you zoom in.
+        <div>
+          <h2 className="font-serif text-[21px] font-semibold leading-tight">{start}</h2>
+          <p data-testid="graph-counts" className="text-[13px] text-muted-foreground">
+            {graph.nodes.length} nodes, {graph.edges.length} links{searched ? ` from ${searched}` : ''}, {map.depth} {map.depth === 1 ? 'step' : 'steps'} out.
+            {map.nodes.some((n) => n.on_route) ? ' The route is highlighted and its stops are numbered.' : ''}
+            {graph.nodes.length > BIG ? ' This is a large map: labels appear as you zoom in.' : ''}{' '}
+            <Popover open={scopeOpen} onOpenChange={setScopeOpen}>
+              <PopoverTrigger ref={scopeRef} className="rounded px-1 text-foreground hover:bg-muted aria-expanded:bg-muted">Scope</PopoverTrigger>
+              <PopoverContent><Rerun map={map} onRun={() => setScopeOpen(false)} /></PopoverContent>
+            </Popover>
           </p>
-        )}
-        <div className="grid gap-4 @2xl:grid-cols-[1fr_18rem]">
-          {graph.nodes.length > 0 ? (
-            <GraphView
-              nodes={graph.nodes}
-              edges={graph.edges}
-              layout="concentric"
-              selectedId={selected}
-              onSelect={setSelected}
-              label={`Graph of ${graph.nodes.length} nodes and ${graph.edges.length} links. A list view follows.`}
-            />
-          ) : (
-            <p className="text-muted-foreground">Nothing to draw for this start.</p>
-          )}
-          <div className="space-y-3">
-            {node ? (
-              <NodePanel
-                node={node}
-                onAsk={(n) => requestComposer(`tell me about ${n.label}`, false, { nodeId: n.id, label: n.label })}
-              >
-                <Button size="sm" onClick={() => void expand(node.id, node.level)} disabled={expanding !== null}>
-                  {expanding === node.id && <Loader2 className="animate-spin" aria-hidden />} Expand
-                </Button>
-              </NodePanel>
-            ) : (
-              <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">Select a node to see its details.</p>
-            )}
-            {note && <p role="status" className="text-sm text-muted-foreground">{note}</p>}
-          </div>
         </div>
-        <KindLegend kinds={[...new Set(graph.nodes.map((n) => n.kind))]} />
+        {graph.nodes.length > 0 ? (
+          <GraphStage
+            nodes={graph.nodes}
+            edges={graph.edges}
+            layout="concentric"
+            selectedId={selected}
+            onSelect={setSelected}
+            label={`Graph of ${graph.nodes.length} nodes and ${graph.edges.length} links. A list view follows.`}
+            panel={node && (
+              <>
+                <NodePanel
+                  node={node}
+                  onClose={() => setSelected(null)}
+                  onAsk={(n) => requestComposer(`tell me about ${n.label}`, false, { nodeId: n.id, label: n.label })}
+                >
+                  <Button size="sm" onClick={() => void expand(node.id, node.level)} disabled={expanding !== null}>
+                    {expanding === node.id && <Loader2 className="animate-spin" aria-hidden />} Expand
+                  </Button>
+                </NodePanel>
+                {note && <p role="status" className="px-4 pb-3 text-[13px] text-muted-foreground">{note}</p>}
+              </>
+            )}
+          />
+        ) : (
+          <p className="text-muted-foreground">Nothing to draw for this start.</p>
+        )}
         <GraphList graph={graph} selectedId={selected} onSelect={setSelected} />
         <SuiteStatus
           suites={map.suites}
@@ -136,6 +141,10 @@ export function MapPanel({ artifact }: { artifact: Artifact }) {
             requestComposer(text, true)
           }}
           noDataText="no data for this question."
+          onChangeScope={() => {
+            scopeRef.current?.scrollIntoView({ block: 'nearest' })
+            setScopeOpen(true)
+          }}
         />
         {map.warnings.length > 0 && <p className="text-xs text-muted-foreground">{map.warnings.join('; ')}</p>}
         <p className="text-xs text-muted-foreground">{map.meaning}</p>

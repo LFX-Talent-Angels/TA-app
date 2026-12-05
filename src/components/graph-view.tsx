@@ -31,7 +31,7 @@ function cssColor(name: string): string {
 
 function makeStyle(): StylesheetStyle[] {
   const c = {
-    bg: cssColor('--card'), fg: cssColor('--foreground'), muted: cssColor('--muted-foreground'), beacon: cssColor('--beacon'),
+    bg: cssColor('--card'), fg: cssColor('--foreground'), muted: cssColor('--muted-foreground'),
     occ: cssColor('--kind-occupation'), skill: cssColor('--kind-skill'), task: cssColor('--kind-task'), soft: cssColor('--kind-software'),
   }
   return [
@@ -49,7 +49,7 @@ function makeStyle(): StylesheetStyle[] {
     { selector: 'node[kind = "Task"]', style: { 'background-color': c.task } },
     { selector: 'node[kind = "Software"]', style: { 'background-color': c.soft } },
     { selector: 'node.start', style: { width: 30, height: 30, 'border-width': 4, 'border-color': c.fg, 'font-weight': 700, 'font-size': 11 } },
-    { selector: 'node.on-route', style: { 'border-color': c.beacon, 'border-width': 4, width: 24, height: 24 } },
+    { selector: 'node.on-route', style: { 'border-color': c.fg, 'border-width': 4, width: 24, height: 24 } },
     { selector: 'node:selected', style: { 'border-width': 4, 'border-color': c.fg } },
     {
       selector: 'edge',
@@ -61,7 +61,7 @@ function makeStyle(): StylesheetStyle[] {
     { selector: 'edge.strength-essential, edge.kind-stated', style: { width: 2.2, 'line-style': 'solid' } },
     { selector: 'edge.strength-optional', style: { 'line-style': 'dashed', width: 1.5 } },
     { selector: 'edge.kind-policy', style: { 'line-style': 'dotted', width: 2.2 } },
-    { selector: 'edge.on-route', style: { 'line-color': c.beacon, 'target-arrow-color': c.beacon, width: 4, opacity: 1 } },
+    { selector: 'edge.on-route', style: { 'line-color': c.fg, 'target-arrow-color': c.fg, width: 4, opacity: 1 } },
     { selector: '.faded', style: { opacity: 0.15 } },
   ]
 }
@@ -174,19 +174,19 @@ export function GraphView({ nodes, edges, layout, selectedId, onSelect, label }:
   }
 
   return (
-    <div className="relative">
+    <div className="relative h-full">
       <div
         ref={host}
         role="img"
         aria-label={label}
-        className="h-96 w-full rounded-lg border bg-card"
+        className="h-full w-full"
       />
-      <div className="absolute right-2 top-2 flex flex-col gap-1">
-        <Button size="icon-sm" variant="outline" aria-label="Fit graph to view" onClick={() => cy.current?.animate({ fit: { eles: cy.current.elements(), padding: 30 } }, { duration: 150 })}>
+      <div data-graph-tools className="absolute bottom-4 right-4 flex flex-col gap-0.5 rounded-lg border bg-background p-0.5">
+        <Button size="icon-sm" variant="ghost" aria-label="Zoom in" title="Zoom in" onClick={() => zoomBy(1.3)}><ZoomIn /></Button>
+        <Button size="icon-sm" variant="ghost" aria-label="Zoom out" title="Zoom out" onClick={() => zoomBy(1 / 1.3)}><ZoomOut /></Button>
+        <Button size="icon-sm" variant="ghost" aria-label="Fit graph to view" title="Fit graph to view" onClick={() => cy.current?.animate({ fit: { eles: cy.current.elements(), padding: 30 } }, { duration: reduceMotion() ? 0 : 150 })}>
           <Maximize2 />
         </Button>
-        <Button size="icon-sm" variant="outline" aria-label="Zoom in" onClick={() => zoomBy(1.3)}><ZoomIn /></Button>
-        <Button size="icon-sm" variant="outline" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.3)}><ZoomOut /></Button>
       </div>
     </div>
   )

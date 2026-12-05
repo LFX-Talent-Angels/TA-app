@@ -23,6 +23,12 @@ interface Workspace {
   /** Full-bleed canvas, chat collapsed to a rail. Turned off whenever the canvas closes. */
   focusMode: boolean
   setFocusMode: (focus: boolean) => void
+  /** Below 1000 px the conversation is a sheet over the canvas; this says whether it is slid in. */
+  chatOpen: boolean
+  setChatOpen: (open: boolean) => void
+  /** The heading over the conversation: its first message. */
+  title: string
+  setTitle: (title: string) => void
   /** The Taxonomies sheet, opened from the header dot or the profile menu. */
   taxonomiesOpen: boolean
   setTaxonomiesOpen: (open: boolean) => void
@@ -56,6 +62,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
   const [canvasOpen, setCanvasOpen] = useState(false)
   const [focusMode, setFocusMode] = useState(false)
+  const [chatOpen, setChatOpen] = useState(false)
+  const [title, setTitle] = useState('')
   const [taxonomiesOpen, setTaxonomiesOpen] = useState(false)
   const [threadsVersion, setThreadsVersion] = useState(0)
   const [newChatVersion, setNewChatVersion] = useState(0)
@@ -68,7 +76,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [])
   const openCanvas = useCallback((opts?: { focus?: boolean }) => {
     setCanvasOpen(true)
-    if (opts?.focus !== false) takeCanvasFocus()
+    if (opts?.focus === false) return
+    setChatOpen(false)
+    takeCanvasFocus()
   }, [takeCanvasFocus])
   const toggleCanvas = useCallback(() => {
     setCanvasOpen((open) => {
@@ -94,12 +104,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const newChat = useCallback(() => {
     setNewChatVersion((v) => v + 1)
     setFocusMode(false)
+    setChatOpen(true)
     artifacts.reset()
     void navigate('/')
   }, [navigate])
   const requestComposer = useCallback((text: string, send = false, context: { nodeId: string; label: string } | null = null) => {
     // The composer is hidden in focus mode, so leave it before filling the composer.
     setFocusMode(false)
+    // A sent request keeps the canvas in view; a prefill needs the composer.
+    if (!send) setChatOpen(true)
     setComposerRequest({ text, send, context, seq: ++composerSeq.current })
     // The canvas stays open over Settings and node pages, which have no composer.
     if (!/^\/($|c\/)/.test(window.location.pathname)) void navigate('/')
@@ -112,12 +125,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Workspace>(
     () => ({
-      canvasOpen, openCanvas, toggleCanvas, closeCanvas, focusMode, setFocusMode,
+      canvasOpen, openCanvas, toggleCanvas, closeCanvas, focusMode, setFocusMode, chatOpen, setChatOpen, title, setTitle,
       taxonomiesOpen, setTaxonomiesOpen, openTaxonomies, taxonomiesReturn,
       threadsVersion, refreshThreads, newChatVersion, newChat,
       composerRequest, composerDone, requestComposer, takeCanvasFocus,
     }),
-    [canvasOpen, openCanvas, toggleCanvas, closeCanvas, focusMode, taxonomiesOpen, openTaxonomies, threadsVersion, refreshThreads, newChatVersion, newChat, composerRequest, composerDone, requestComposer, takeCanvasFocus],
+    [canvasOpen, openCanvas, toggleCanvas, closeCanvas, focusMode, chatOpen, title, taxonomiesOpen, openTaxonomies, threadsVersion, refreshThreads, newChatVersion, newChat, composerRequest, composerDone, requestComposer, takeCanvasFocus],
   )
   return <Ctx value={value}>{children}</Ctx>
 }

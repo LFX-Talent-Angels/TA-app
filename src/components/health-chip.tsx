@@ -20,15 +20,15 @@ export function HealthChip() {
       data-testid="health-chip"
       onClick={openTaxonomies}
       aria-label={error ? 'Taxonomies: offline. Open the Taxonomies sheet.' : `Taxonomies: ${up} of ${total} reachable. Open the Taxonomies sheet.`}
-      className="flex min-w-0 items-center gap-2 rounded-full border bg-card px-3 py-1 text-xs text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      className="flex shrink-0 items-center gap-1.5 rounded px-1 py-0.5 text-xs text-muted-foreground hover:text-foreground"
     >
       <span
         aria-hidden
         className={cn(
           'size-2 shrink-0 rounded-full',
-          tone === 'ok' && 'bg-emerald-500',
-          (tone === 'warn' || tone === 'wait') && 'bg-amber-500',
-          tone === 'down' && 'bg-red-500',
+          tone === 'ok' && 'bg-v-accepted',
+          (tone === 'warn' || tone === 'wait') && 'bg-v-review',
+          tone === 'down' && 'bg-v-gap',
         )}
       />
       <span className="truncate">{text}</span>

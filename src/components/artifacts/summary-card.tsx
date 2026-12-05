@@ -1,31 +1,25 @@
-import { ContactRound, GitFork, Map as MapIcon, Route, Waypoints } from 'lucide-react'
 import type { DiscoverResponse, MapResponse, PathfindResponse, RoadmapResponse, SuccessorsResponse } from '@/api/types'
 import { useWorkspace } from '@/components/workspace'
 import { artifacts, useArtifacts, type Artifact } from '@/lib/artifacts'
-import { fromMap, fromSuccessors, mergeGraph, type Graph } from '@/lib/graph'
+import { fromDiscover, fromMap, fromSuccessors, kindCategory, mergeGraph, type Graph } from '@/lib/graph'
 
-const ICONS = {
-  map: MapIcon,
-  successors: GitFork,
-  path: Route,
-  discover: Waypoints,
-  node: ContactRound,
-} as const
+function graphOf(a: Artifact): Graph | null {
+  if (a.kind === 'map' && a.output) return a.expansions.reduce<Graph>((g, batch) => mergeGraph(g, batch as unknown as Graph), fromMap(a.output as unknown as MapResponse))
+  if (a.kind === 'successors' && a.output) return fromSuccessors(a.output as unknown as SuccessorsResponse)
+  if (a.kind === 'discover' && a.discover) return fromDiscover(a.discover.output as unknown as DiscoverResponse, false)
+  return null
+}
 
-/** The live "N nodes · M links"-style line under an artifact's title: cheap to compute from what
+/** The live "N nodes, M links"-style line under an artifact's title: cheap to compute from what
  *  is already on the artifact, no API call. */
-function countsText(a: Artifact): string {
+function countsText(a: Artifact, graph: Graph | null): string {
   if (a.kind === 'map') {
-    const m = a.output as MapResponse | null
-    if (!m) return 'No data yet.'
-    const merged = a.expansions.reduce((g, batch) => mergeGraph(g, batch as unknown as Graph), fromMap(m))
-    return `${merged.nodes.length} nodes · ${merged.edges.length} links${a.expansions.length ? ' (incl. expansion)' : ''}`
+    if (!graph) return 'No data yet.'
+    return `${graph.nodes.length} nodes, ${graph.edges.length} links${a.expansions.length ? ', including expansions' : ''}`
   }
   if (a.kind === 'successors') {
-    const s = a.output as SuccessorsResponse | null
-    if (!s) return 'No data yet.'
-    const g = fromSuccessors(s)
-    return `${g.nodes.length} skill${g.nodes.length === 1 ? '' : 's'}`
+    if (!graph) return 'No data yet.'
+    return `${graph.nodes.length} skill${graph.nodes.length === 1 ? '' : 's'}`
   }
   if (a.kind === 'path') {
     if (a.pathfind) {
@@ -33,7 +27,7 @@ function countsText(a: Artifact): string {
       const suites = Object.values(p.suites)
       const gap = suites.reduce((n, s) => n + (s.gap ? s.gap.essential.length + s.gap.optional.length : 0), 0)
       const routes = suites.reduce((n, s) => n + (s.routes?.length ?? 0), 0)
-      return `gap ${gap} · routes ${routes}`
+      return `Gap of ${gap} skills, ${routes} route${routes === 1 ? '' : 's'}`
     }
     if (a.roadmap) {
       const r = a.roadmap as unknown as RoadmapResponse
@@ -44,27 +38,69 @@ function countsText(a: Artifact): string {
   if (a.kind === 'discover') {
     if (!a.discover) return 'No data yet.'
     const d = a.discover.output as unknown as DiscoverResponse
-    const base = `links ${d.summary.links} · connectors ${d.summary.connectors}`
-    if (a.discover.before) {
-      const before = a.discover.before as unknown as DiscoverResponse['summary']
-      return `${base} (links ${before.links} \u2192 ${d.summary.links})`
-    }
-    return base
+    const base = `${d.summary.links} links, ${d.summary.connectors} connectors`
+    const before = a.discover.before as unknown as DiscoverResponse['summary'] | undefined
+    return before ? `${base} (links ${before.links} before)` : base
   }
   return 'Node card'
 }
 
+const FILL = { occupation: 'fill-kind-occupation', skill: 'fill-kind-skill', task: 'fill-kind-task', software: 'fill-kind-software', other: 'fill-kind-group' }
+
+/** A 48 px drawing of the artifact itself: rings by level for a graph, columns for a path. */
+function Thumb({ a, graph }: { a: Artifact; graph: Graph | null }) {
+  const pos = new Map<string, { x: number; y: number; fill: string }>()
+  let links: [string, string][] = []
+  if (graph) {
+    const rings = new Map<number, Graph['nodes']>()
+    for (const n of graph.nodes) rings.set(n.level, [...(rings.get(n.level) ?? []), n])
+    const levels = [...rings.keys()].sort((x, y) => x - y)
+    levels.forEach((level, i) => {
+      const ring = rings.get(level)!
+      const r = levels.length === 1 ? 17 : ring.length === 1 && i === 0 ? 0 : (20 * (i + 0.4)) / (levels.length - 0.6)
+      ring.forEach((n, k) => {
+        const t = (k / ring.length) * Math.PI * 2 + i * 0.6
+        pos.set(n.id, { x: 24 + r * Math.cos(t), y: 24 + r * Math.sin(t) * 0.8, fill: FILL[kindCategory(n.kind)] })
+      })
+    })
+    links = graph.edges.map((e) => [e.source, e.target])
+  } else if (a.kind === 'path') {
+    const steps = (a.roadmap as unknown as RoadmapResponse | null)?.steps ?? []
+    const sizes = [1, ...(steps.length ? steps.slice(0, 3).map((s) => Math.min(3, Math.max(1, s.items.length))) : [3, 2]), 1]
+    sizes.forEach((count, c) => {
+      for (let k = 0; k < count; k++) {
+        const end = c === 0 || c === sizes.length - 1
+        pos.set(`${c}:${k}`, { x: 6 + (c * 36) / (sizes.length - 1), y: 24 + (k - (count - 1) / 2) * 10, fill: end ? 'fill-foreground' : 'fill-kind-skill' })
+      }
+    })
+    links = [...pos.keys()].flatMap((from) => [...pos.keys()].filter((to) => Number(to.split(':')[0]) === Number(from.split(':')[0]) + 1).map((to): [string, string] => [from, to]))
+  } else {
+    pos.set('node', { x: 24, y: 24, fill: 'fill-foreground' })
+  }
+  return (
+    <svg viewBox="0 0 48 48" className="size-12 shrink-0 rounded-md border bg-card" aria-hidden>
+      <g className="stroke-muted-foreground" strokeWidth="0.5" opacity="0.45">
+        {links.map(([s, t], i) => {
+          const from = pos.get(s)
+          const to = pos.get(t)
+          return from && to ? <line key={i} x1={from.x} y1={from.y} x2={to.x} y2={to.y} /> : null
+        })}
+      </g>
+      {[...pos].map(([id, p]) => <circle key={id} cx={p.x} cy={p.y} r={pos.size > 30 ? 1.2 : 2} className={p.fill} />)}
+    </svg>
+  )
+}
+
 /**
- * The small card a turn or a composer context can show for an artifact already in the store:
- * an icon, the title, a live count line, and a click that brings it open and focused in the
- * canvas.
+ * The one line a turn shows for an artifact already in the store: a thumbnail, the title, a live
+ * count line, and a click that brings it open and focused in the canvas.
  */
 export function SummaryCard({ id }: { id: string }) {
   const { openCanvas } = useWorkspace()
   const { all } = useArtifacts()
   const a = all.find((x) => x.id === id)
   if (!a) return null
-  const Icon = ICONS[a.kind]
+  const graph = graphOf(a)
   return (
     <button
       type="button"
@@ -76,14 +112,13 @@ export function SummaryCard({ id }: { id: string }) {
         artifacts.activate(a.id)
         openCanvas({ focus: true })
       }}
-      className="flex max-w-md items-center gap-3 rounded-lg border bg-card p-3 text-left text-sm hover:border-primary hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+      className="-ml-1.5 flex w-full max-w-md items-center gap-2.5 rounded-lg p-1.5 text-left text-sm hover:bg-muted"
     >
-      <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+      <Thumb a={a} graph={graph} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-medium">{a.title}</span>
-        <span className="block truncate text-muted-foreground">{countsText(a)}</span>
+        <span className="line-clamp-2 font-semibold">{a.title}</span>
+        <span className="block truncate text-[13px] text-muted-foreground">{countsText(a, graph)}</span>
       </span>
-      <span className="shrink-0 text-xs font-medium text-primary">Open in canvas</span>
     </button>
   )
 }

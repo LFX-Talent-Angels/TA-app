@@ -4,6 +4,8 @@ const shots = process.env.SHOTS_DIR
 
 test('Ctrl K searches the taxonomies and opens a node card', async ({ page }) => {
   await page.goto('/')
+  // The shortcut only exists once the shell has mounted.
+  await expect(page.getByRole('button', { name: 'Search taxonomies' })).toBeVisible()
   await page.keyboard.press('Control+k')
   await page.getByRole('combobox', { name: 'Search taxonomies' }).fill('chef')
   await page.keyboard.press('Enter')

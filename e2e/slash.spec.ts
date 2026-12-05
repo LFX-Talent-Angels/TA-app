@@ -18,7 +18,7 @@ test('slash popup suggests a command, completes it, and a /map opens the canvas'
   await ask.fill('/map use object-oriented programming --depth 2 --breadth 4')
   await ask.press('Enter')
   await expect(page.getByTestId('canvas').locator('canvas').first()).toBeVisible()
-  await expect(page.getByRole('log')).toContainText('map.json')
+  await expect(page.getByRole('log')).toContainText('From ESCO')
 })
 
 test('Esc closes the popup, arrows move, Tab completes', async ({ page }) => {

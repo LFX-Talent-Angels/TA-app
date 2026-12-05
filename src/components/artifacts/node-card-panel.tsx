@@ -54,7 +54,7 @@ export function NodeCardPanel({ artifact }: { artifact: Artifact }) {
   return (
     <CanvasScope>
       <div className="space-y-4">
-        {basic && <p role="note" className="rounded-md border border-beacon/60 bg-beacon/10 p-3 text-sm">Only the basic record could be found for this node, so facts and description are not shown.</p>}
+        {basic && <p role="note" className="border-l-2 border-foreground pl-3 text-sm">Only the basic record could be found for this node, so facts and description are not shown.</p>}
         <NodeCard node={node} cite={map.nodes.find((n) => n.id === id)?.cite} map={map} variant="panel" />
       </div>
     </CanvasScope>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router'
-import { Maximize2, Minimize2, PanelRight, X } from 'lucide-react'
+import { Maximize2, MessageSquare, Minimize2, PanelRight, Plus, X } from 'lucide-react'
 import { ArtifactPanel } from '@/components/artifacts/artifact-panel'
 import { Button } from '@/components/ui/button'
 import { CommandPalette } from '@/components/command-palette'
@@ -10,22 +10,26 @@ import { TaxonomiesSheet } from '@/components/taxonomies-sheet'
 import { ThreadList } from '@/components/thread-list'
 import { useWorkspace, WorkspaceProvider } from '@/components/workspace'
 import { HealthProvider } from '@/hooks/use-health'
-import { cn } from '@/lib/utils'
+import { cn, RAIL_ITEM } from '@/lib/utils'
 
 const MIN = 280
-const MAX = 900
+const MAX = 1600
 
-const bound = (w: number) => Math.max(MIN, Math.min(MAX, Math.min(w, window.innerWidth - 320)))
+const bound = (w: number) => Math.max(MIN, Math.min(MAX, Math.min(w, window.innerWidth - 376)))
+
+/** The canvas takes what the rail and a 340 or 380 px conversation leave. */
+const initialWidth = () => bound(window.innerWidth - (window.innerWidth >= 1280 ? 208 + 380 : 56 + 340))
 
 function Brand() {
   return (
-    <div className="flex items-center gap-2.5">
-      <svg viewBox="0 0 24 24" className="size-6 text-sidebar-primary" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
-        <circle cx="5" cy="18" r="2" />
-        <circle cx="19" cy="6" r="2" fill="currentColor" />
-        <path d="M7 18c6 0 3-12 10-12" strokeLinecap="round" strokeDasharray="2 3" />
+    <div className="flex items-center gap-2.5 px-1.5 pb-3 pt-1 max-xl:justify-center">
+      <svg viewBox="0 0 24 24" className="size-6 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
+        <circle cx="12" cy="12" r="9" />
+        <ellipse cx="12" cy="12" rx="9" ry="3.4" />
+        <ellipse cx="12" cy="12" rx="3.4" ry="9" opacity=".55" />
+        <circle cx="12" cy="12" r="1.8" fill="currentColor" />
       </svg>
-      <span className="font-heading text-lg font-semibold tracking-tight">Talent Angels</span>
+      <span className="font-semibold tracking-tight max-xl:sr-only">Talent Angels</span>
     </div>
   )
 }
@@ -33,8 +37,8 @@ function Brand() {
 /** The right-hand canvas: resizable, closable, and focusable (full-bleed, chat collapsed to a
  *  rail). Renders whatever artifact tabs are open. */
 function CanvasPanel({ panelRef, onClose }: { panelRef: RefObject<HTMLElement | null>; onClose: () => void }) {
-  const { focusMode, setFocusMode } = useWorkspace()
-  const [width, setWidth] = useState(() => bound(520))
+  const { focusMode, setFocusMode, setChatOpen } = useWorkspace()
+  const [width, setWidth] = useState(initialWidth)
   const focusToggleRef = useRef<HTMLButtonElement>(null)
   const wasFocusMode = useRef(focusMode)
 
@@ -88,8 +92,8 @@ function CanvasPanel({ panelRef, onClose }: { panelRef: RefObject<HTMLElement | 
       data-testid="canvas"
       data-focus-mode={focusMode ? '' : undefined}
       className={cn(
-        'canvas-panel relative flex flex-col border-l bg-card outline-none',
-        focusMode ? 'flex-1' : 'shrink-0',
+        'canvas-panel relative flex min-w-0 flex-col border-l bg-card outline-none',
+        focusMode ? 'flex-1' : 'shrink max-[1000px]:w-auto! max-[1000px]:flex-1 max-[1000px]:border-l-0',
       )}
       style={focusMode ? undefined : { width }}
     >
@@ -104,32 +108,46 @@ function CanvasPanel({ panelRef, onClose }: { panelRef: RefObject<HTMLElement | 
           tabIndex={0}
           onPointerDown={drag}
           onKeyDown={keys}
-          className="absolute inset-y-0 left-0 z-10 w-1.5 -translate-x-1/2 cursor-col-resize touch-none rounded-full hover:bg-primary/40 focus-visible:bg-primary/60"
+          className="absolute inset-y-0 left-0 z-10 w-1.5 -translate-x-1/2 cursor-col-resize touch-none hover:bg-foreground/20 focus-visible:bg-foreground/40 max-[1000px]:hidden"
         />
       )}
-      <div className="flex items-center gap-1 border-b p-2">
-        <div className="min-w-0 flex-1" />
-        <Button
-          ref={focusToggleRef}
-          variant="ghost"
-          size="icon-sm"
-          aria-label={focusMode ? 'Exit focus mode' : 'Focus mode'}
-          aria-pressed={focusMode}
-          onClick={() => setFocusMode(!focusMode)}
-        >
-          {focusMode ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
-        </Button>
-        <Button variant="ghost" size="icon-sm" aria-label="Close canvas" onClick={onClose}><X aria-hidden /></Button>
-      </div>
-      <div className="min-h-0 flex-1">
-        <ArtifactPanel />
-      </div>
+      <ArtifactPanel
+        start={!focusMode && (
+          <Button
+            variant="ghost"
+            size="sm"
+            data-chat-toggle
+            className="self-center text-muted-foreground min-[1000px]:hidden"
+            onClick={() => {
+              setChatOpen(true)
+              requestAnimationFrame(() => document.getElementById('ask')?.focus())
+            }}
+          >
+            <MessageSquare aria-hidden /> Chat
+          </Button>
+        )}
+        end={
+          <div className="flex items-center gap-1">
+            <Button
+              ref={focusToggleRef}
+              variant="ghost"
+              size="icon-sm"
+              aria-label={focusMode ? 'Exit focus mode' : 'Focus mode'}
+              aria-pressed={focusMode}
+              onClick={() => setFocusMode(!focusMode)}
+            >
+              {focusMode ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
+            </Button>
+            <Button variant="ghost" size="icon-sm" aria-label="Close canvas" onClick={onClose}><X aria-hidden /></Button>
+          </div>
+        }
+      />
     </aside>
   )
 }
 
 function Rail() {
-  const { newChat } = useWorkspace()
+  const { newChat, setChatOpen } = useWorkspace()
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const [filter, setFilter] = useState('')
@@ -138,40 +156,42 @@ function Rail() {
   const current = match ? decodeURIComponent(match[1]) : null
 
   return (
-    <aside aria-label="Rail" className="flex w-64 shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground">
-      <div className="px-3 pb-2 pt-4"><Brand /></div>
-      <div className="px-3">
-        <Button onClick={newChat} className="w-full justify-start" aria-keyshortcuts="Meta+N Control+N">
-          ＋ New chat
-          <kbd className="ml-auto rounded border border-primary-foreground/30 px-1 text-[10px] font-normal opacity-80">⌘N</kbd>
-        </Button>
-      </div>
-      <div className="px-3 pt-3">
+    <aside aria-label="Rail" className="flex w-14 shrink-0 flex-col gap-0.5 border-r px-2 py-3 xl:w-52">
+      <Brand />
+      <button type="button" onClick={newChat} className={RAIL_ITEM} title="New chat (⌘N)" aria-keyshortcuts="Meta+N Control+N">
+        <Plus className="size-4 shrink-0" aria-hidden />
+        <span className="max-xl:sr-only">New chat</span>
+      </button>
+      <CommandPalette />
+      <div className="px-0.5 pt-2 max-xl:hidden">
         <label htmlFor="rail-filter" className="sr-only">Filter conversations</label>
         <input
           id="rail-filter"
           type="search"
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
-          placeholder="Filter conversations…"
-          className="w-full rounded-md border border-sidebar-border bg-sidebar-accent/40 px-2 py-1 text-sm placeholder:text-sidebar-foreground/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-ring"
+          placeholder="Filter conversations"
+          className="w-full rounded-md border bg-card px-2 py-1 text-[13px] placeholder:text-muted-foreground"
         />
       </div>
       <ThreadList
         current={current}
         filter={filter}
         refresh={threadsVersion}
-        onOpen={(id) => void navigate(id ? `/c/${encodeURIComponent(id)}` : '/')}
+        onOpen={(id) => {
+          setChatOpen(true)
+          void navigate(id ? `/c/${encodeURIComponent(id)}` : '/')
+        }}
       />
-      <div className="flex items-center gap-1 border-t border-sidebar-border p-2">
-        <ProfileMenu />
-      </div>
+      <ProfileMenu />
     </aside>
   )
 }
 
 function Shell() {
-  const { canvasOpen, toggleCanvas, closeCanvas, focusMode, taxonomiesOpen, setTaxonomiesOpen, newChat } = useWorkspace()
+  const { canvasOpen, toggleCanvas, closeCanvas, focusMode, taxonomiesOpen, setTaxonomiesOpen, newChat, chatOpen, setChatOpen, title } = useWorkspace()
+  const { pathname } = useLocation()
+  const onChat = /^\/($|c\/)/.test(pathname)
   const toggleRef = useRef<HTMLButtonElement>(null)
   const canvasRef = useRef<HTMLElement>(null)
   const opener = useRef<Element | null>(null)
@@ -193,6 +213,16 @@ function Shell() {
     return () => window.removeEventListener('keydown', onKey)
   }, [toggleCanvas, newChat])
 
+  // Settings, memory and node pages live in the conversation column, so slide it in for them.
+  useEffect(() => {
+    if (!onChat) setChatOpen(true)
+  }, [onChat, pathname, setChatOpen])
+
+  function closeSheet() {
+    setChatOpen(false)
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-chat-toggle]')?.focus())
+  }
+
   // Closing the canvas gives focus back to what had it when the canvas opened.
   useEffect(() => {
     if (wasOpen.current === canvasOpen) return
@@ -209,27 +239,47 @@ function Shell() {
       </a>
       <div className="flex h-svh overflow-hidden bg-background text-foreground">
         <Rail />
-        <div className="flex min-w-0 flex-1">
-          <main id="main" tabIndex={-1} hidden={focusMode} inert={focusMode || undefined} className="flex min-w-0 flex-1 flex-col outline-none">
-            <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
-              <CommandPalette />
-              <div className="ml-auto flex min-w-0 items-center gap-2">
-                <HealthChip />
-                <Button
-                  ref={toggleRef}
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Toggle canvas"
-                  aria-pressed={canvasOpen}
-                  aria-keyshortcuts="Meta+Backslash Control+Backslash"
-                  onClick={toggleCanvas}
-                >
-                  <PanelRight aria-hidden />
+        <div className="relative flex min-w-0 flex-1">
+          <main
+            id="main"
+            tabIndex={-1}
+            hidden={focusMode}
+            inert={focusMode || undefined}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && !e.defaultPrevented && canvasOpen && matchMedia('(width < 1000px)').matches) closeSheet()
+            }}
+            className={cn(
+              'flex min-w-80 flex-1 flex-col bg-background outline-none',
+              canvasOpen && 'max-[1000px]:absolute max-[1000px]:inset-y-0 max-[1000px]:left-0 max-[1000px]:z-30 max-[1000px]:w-[min(380px,calc(100%-1rem))] max-[1000px]:min-w-0 max-[1000px]:border-r max-[1000px]:duration-200',
+              // Visibility transitions only on the way out, so the composer can take focus as the sheet opens.
+              canvasOpen && (chatOpen
+                ? 'max-[1000px]:shadow-pop max-[1000px]:transition-[translate]'
+                : 'max-[1000px]:invisible max-[1000px]:-translate-x-[calc(100%+4rem)] max-[1000px]:transition-[translate,visibility]'),
+            )}
+          >
+            <header className="flex h-12 shrink-0 items-center gap-2 border-b pl-5 pr-3">
+              <p className="min-w-0 flex-1 truncate font-semibold">{onChat ? title || 'New chat' : ''}</p>
+              <HealthChip />
+              <Button
+                ref={toggleRef}
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Toggle canvas"
+                aria-pressed={canvasOpen}
+                aria-keyshortcuts="Meta+Backslash Control+Backslash"
+                onClick={toggleCanvas}
+                className={cn(canvasOpen && 'max-[1000px]:hidden')}
+              >
+                <PanelRight aria-hidden />
+              </Button>
+              {canvasOpen && (
+                <Button variant="ghost" size="icon-sm" className="min-[1000px]:hidden" aria-label="Close chat" onClick={closeSheet}>
+                  <X aria-hidden />
                 </Button>
-              </div>
+              )}
             </header>
             <div className="min-h-0 flex-1 overflow-y-auto">
-              <div className="mx-auto flex min-h-full w-full max-w-4xl flex-col px-5 py-6">
+              <div className={cn('mx-auto flex min-h-full w-full max-w-3xl flex-col px-5', onChat ? 'pt-5' : 'py-6')}>
                 <Outlet />
               </div>
             </div>

@@ -8,6 +8,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useWorkspace } from '@/components/workspace'
 import { useTheme } from '@/hooks/use-theme'
+import { RAIL_ITEM } from '@/lib/utils'
 
 /** The bottom of the rail: Your memory, Taxonomies, Settings and the theme. */
 export function ProfileMenu() {
@@ -19,18 +20,9 @@ export function ProfileMenu() {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label={local ? `Profile menu, signed in as ${current.display_name}` : 'Menu'}
-        className="flex min-w-0 flex-1 items-center gap-2 rounded-md p-1.5 text-left text-sm hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-ring"
-      >
-        {local ? (
-          <Avatar name={current.display_name} />
-        ) : (
-          <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-sidebar-border">
-            <Settings className="size-4" aria-hidden />
-          </span>
-        )}
-        <span className="min-w-0 flex-1 truncate">{local ? current.display_name : 'Menu'}</span>
+      <DropdownMenuTrigger aria-label={local ? `Profile menu, signed in as ${current.display_name}` : 'Menu'} className={RAIL_ITEM}>
+        {local ? <Avatar name={current.display_name} className="size-6 text-xs" /> : <Settings className="size-4 shrink-0" aria-hidden />}
+        <span className="min-w-0 flex-1 truncate max-xl:sr-only">{local ? current.display_name : 'Menu'}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" side="top" className="min-w-56">
         {local && (

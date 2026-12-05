@@ -67,8 +67,9 @@ async function chatReply(text: string): Promise<ChatResponse> {
     if (name === 'map' || name === 'successors' || name === 'roadmap') {
       const output = (await fx<Record<string, unknown>>(name === 'map' ? (arg.includes('--route') ? 'map-route' : 'map') : name)) as Record<string, unknown>
       const files = name === 'map' ? ['map.json', 'map.html'] : [`${name}.json`, `${name}.html`]
-      return { ...base, kind: 'capability', capability: name, output, files, usage: null, text: `Sample ${name} for "${arg}". The full result is in the files below.` }
+      return { ...base, kind: 'capability', capability: name, output, files, usage: null, text: `Sample ${name} for "${arg}". The full result is in the canvas.` }
     }
+    if (name === 'predecessors') return { ...base, kind: 'command', text: 'Sample data has no example of what comes before a skill yet.' }
     if (name === 'discover' || name === 'tag') return { ...base, kind: 'command', text: 'That reads a file on the server, so it is off in sample data.' }
     return { ...base, kind: 'command', text: `${t.split(' ')[0]} isn't a command. /help lists the ones I know.` }
   }

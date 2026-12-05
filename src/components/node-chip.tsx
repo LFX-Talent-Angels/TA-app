@@ -9,15 +9,15 @@ interface Props {
   confidence?: number | null
 }
 
-/** A taxonomy node as a chip. It opens that node's card. */
+/** A taxonomy node as a quiet link. It opens that node's card. */
 export function NodeChip({ id, label, kind, suite, confidence }: Props) {
   return (
     <NodeLink
       id={id}
       label={label}
-      className="inline-flex max-w-full items-baseline gap-1.5 rounded-full border bg-card px-3 py-1 text-sm transition-colors hover:border-primary hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+      className="-ml-1.5 inline-flex max-w-full items-baseline gap-1.5 rounded-md px-1.5 py-0.5 text-left text-sm hover:bg-muted"
     >
-      <span className="truncate font-medium">{label}</span>
+      <span className="truncate font-serif text-[15px]">{label}</span>
       <span className="shrink-0 text-xs text-muted-foreground">
         {kind} {'·'} {suiteLabel(suite)}
         {typeof confidence === 'number' ? ` · ${Math.round(confidence * 100)}%` : ''}
