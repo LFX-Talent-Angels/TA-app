@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { GraphView } from '@/components/graph-view'
-import { KindLegend } from '@/components/kind-legend'
+import { GraphLegend } from '@/components/graph-legend'
 import type { GEdge, GNode } from '@/lib/graph'
 import { cn } from '@/lib/utils'
 
@@ -31,7 +31,7 @@ export function GraphStage({ nodes, edges, layout, label, selectedId, onSelect, 
       <GraphView nodes={nodes} edges={edges} layout={layout} selectedId={selectedId} onSelect={onSelect} label={label} />
       {!touched && <p className="pointer-events-none absolute left-5 top-0 text-xs text-muted-foreground">Drag to move, scroll to zoom, click a node to see its details.</p>}
       <div className="absolute bottom-4 left-4 max-w-56 rounded-lg border bg-background px-3 py-2">
-        <KindLegend kinds={[...new Set(nodes.map((n) => n.kind))]} />
+        <GraphLegend kinds={nodes.map((n) => n.kind)} />
       </div>
       {panel && <div className="details-in absolute inset-y-0 right-0 w-72 overflow-y-auto border-l bg-background">{panel}</div>}
     </div>

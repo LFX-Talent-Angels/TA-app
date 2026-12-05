@@ -99,10 +99,11 @@ function SourceMark({ model }: { model: boolean }) {
   )
 }
 
-/** Markdown from the server, drawn without raw HTML (react-markdown escapes it). */
+/** Markdown from the server, drawn without raw HTML (react-markdown escapes it). The kernel's
+ *  plain-text replies use single newlines, so those break the line inside a paragraph. */
 function Markdown({ text, reading }: { text: string; reading: boolean }) {
   return (
-    <div className={cn('max-w-[68ch] space-y-2 text-pretty [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5', reading ? 'font-serif text-base leading-[1.55]' : 'text-sm leading-relaxed')}>
+    <div className={cn('max-w-[68ch] space-y-2 text-pretty [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_p]:whitespace-pre-line [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5', reading ? 'font-serif text-base leading-[1.55]' : 'text-sm leading-relaxed')}>
       <ReactMarkdown components={{ a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer" className="text-primary underline underline-offset-2">{children}</a> }}>{text}</ReactMarkdown>
     </div>
   )
@@ -265,8 +266,10 @@ function ChatView({ sessionId, initialDraft, deepLink }: { sessionId: string | n
 
   useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }) }, [turns])
 
-  const firstShown = turns[0]?.shown ?? ''
-  useEffect(() => setTitle(firstShown), [firstShown, setTitle])
+  // The heading follows the tabs' title rule ("Map: …"), not the raw first message.
+  const first = turns[0]
+  const heading = (first?.response && fromTurn(0, first.response)?.title) || first?.shown || ''
+  useEffect(() => setTitle(heading), [heading, setTitle])
 
   const token = draft.startsWith('/') && !/\s/.test(draft) ? draft.slice(1).toLowerCase() : null
   const matches = token === null ? [] : cmds.filter((c) => c.name.startsWith(token))

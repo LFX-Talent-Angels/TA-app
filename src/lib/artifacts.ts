@@ -360,7 +360,7 @@ export const artifacts = {
       // Server turns say what exists; what was saved here says what was closed, expanded or re-run.
       for (const [id, a] of Object.entries(byIdOut)) {
         const old = source?.byId[id]
-        if (old) byIdOut[id] = { ...mergeArtifact(old, a), discover: old.discover?.picks.length ? old.discover : a.discover }
+        if (old) byIdOut[id] = { ...mergeArtifact(old, a), discover: old.discover?.before ? old.discover : a.discover }
       }
       const openIds = fresh.openIds.filter((id) => !source?.byId[id] || source.openIds.includes(id))
       for (const a of client) {

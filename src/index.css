@@ -212,6 +212,20 @@ html { scroll-padding-top: 4.5rem; }
   to { opacity: 0.5; }
 }
 
+/* Names on the 3D graph: DOM text with a paper halo, as on a map. */
+.graph-label {
+  pointer-events: none;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--foreground);
+  text-shadow: 0 0 3px var(--card), 0 0 3px var(--card), 1px 1px 2px var(--card), -1px -1px 2px var(--card), 1px -1px 2px var(--card), -1px 1px 2px var(--card);
+}
+.graph-label-strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
 /* A line that moves while a turn runs: one solid segment sliding, so only transform moves. */
 .progress-line {
   height: 2px;

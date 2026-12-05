@@ -7,6 +7,14 @@ const canvas = (page: Page) => page.getByTestId('canvas')
 const tab = (page: Page, name: RegExp) => canvas(page).getByRole('tablist', { name: 'Open artifacts' }).getByRole('tab', { name })
 const card = (page: Page, kind: string) => page.getByRole('log').locator(`[data-testid="artifact-card"][data-kind="${kind}"]`)
 
+/** Picks a node through the keyboard list, the way into the 3D graph that does not need pixels. */
+async function pickNode(page: Page, name: RegExp | number) {
+  await canvas(page).getByRole('button', { name: 'Nodes', exact: true }).click()
+  const options = canvas(page).getByRole('listbox', { name: 'Nodes' }).getByRole('option')
+  await (typeof name === 'number' ? options.nth(name) : options.filter({ hasText: name }).first()).click()
+}
+const panel = (page: Page) => canvas(page).getByRole('complementary', { name: 'Selected node' })
+
 async function send(page: Page, text: string) {
   await ask(page).fill(text)
   // The command popup takes Enter while a name is still being typed, so use the button.
@@ -28,22 +36,102 @@ test('/map opens a canvas tab, Expand adds nodes, and chat keeps a summary card'
   await expect(tab(page, /^Map: use object-oriented programming$/)).toHaveAttribute('aria-selected', 'true')
   await expect(canvas(page).getByTestId('graph-counts')).toContainText('21 nodes')
   await expect(canvas(page).locator('canvas').first()).toBeVisible()
-  expect((await canvas(page).getByRole('img', { name: /^Graph of/ }).boundingBox())!.width).toBeGreaterThan(300)
+  expect((await canvas(page).getByRole('group', { name: /^3D graph of 21 nodes/ }).boundingBox())!.width).toBeGreaterThan(300)
   await expect(card(page, 'map')).toContainText('21 nodes, 50 links')
   await expect(page.getByRole('log').locator('canvas')).toHaveCount(0)
   await shot(page, 'map')
 
-  await canvas(page).getByText(/List view/).click()
-  await canvas(page).getByRole('region', { name: 'Nodes' }).getByRole('button').first().click()
-  await canvas(page).getByRole('button', { name: 'Expand' }).click()
+  await pickNode(page, 0)
+  await panel(page).getByRole('button', { name: 'Expand from here' }).click()
   await expect(canvas(page).getByTestId('graph-counts')).toContainText('24 nodes')
   await expect(card(page, 'map')).toContainText('24 nodes')
 
   // Re-run with another depth goes through chat and lands on the same tab.
   await canvas(page).getByRole('button', { name: 'Scope' }).click()
-  await page.getByRole('form', { name: 'Re-run map' }).getByRole('button', { name: 'Re-run' }).click()
-  await expect(page.getByRole('log')).toContainText('--depth 2 --breadth 4')
+  const form = page.getByRole('form', { name: 'Re-run map' })
+  await form.getByLabel('Depth').fill('3')
+  await form.getByLabel('Breadth').fill('6')
+  await form.getByRole('button', { name: 'Re-run' }).click()
+  await expect(page.getByRole('log')).toContainText('--depth 3 --breadth 6')
   await expect(canvas(page).getByRole('tablist', { name: 'Open artifacts' }).getByRole('tab')).toHaveCount(1)
+})
+
+test('the node list focuses a node: details, link count, Whole map, keyboard', async ({ page }) => {
+  await page.goto('/')
+  await send(page, '/map use object-oriented programming')
+  const graph = canvas(page).getByRole('group', { name: /^3D graph of/ })
+  // It turns once the pointer has been off it for 6 s.
+  await expect(graph.locator('canvas')).toBeVisible()
+  await page.mouse.move(40, 40)
+  await expect(graph.locator('[data-rotating]')).toHaveAttribute('data-rotating', 'true', { timeout: 15_000 })
+  await graph.hover({ position: { x: 300, y: 300 } })
+  await expect(graph.locator('[data-rotating]')).toHaveAttribute('data-rotating', 'false')
+  // The conversation is headed like its tab, not with the raw command.
+  await expect(page.locator('p', { hasText: /^Map: use object-oriented programming$/ })).toBeVisible()
+  await shot(page, 'map-3d')
+
+  await pickNode(page, /^C#/)
+  await expect(panel(page).getByRole('heading', { name: 'C#' })).toBeVisible()
+  await expect(panel(page)).toContainText('Skill in ESCO')
+  await expect(panel(page)).toContainText('12 of 50 links')
+  await expect(panel(page).getByRole('heading', { name: /^Needed by, essential/ })).toBeVisible()
+  await expect(canvas(page).getByTestId('focus-bar')).toContainText('C#: 12 of 50 links')
+  await expect(canvas(page).locator('[aria-live]').filter({ hasText: 'C#, skill, 12 links' })).toHaveCount(1)
+  await expect(graph.locator('[data-rotating]')).toHaveAttribute('data-rotating', 'false')
+
+  await canvas(page).getByRole('button', { name: 'Whole map' }).click()
+  await expect(canvas(page).getByRole('button', { name: 'Whole map' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(panel(page)).toBeVisible()
+
+  // Esc returns to the whole map; arrows and Enter pick again; [ and ] step through on the graph.
+  const list = canvas(page).getByRole('listbox', { name: 'Nodes' })
+  await list.press('Escape')
+  await expect(panel(page)).toHaveCount(0)
+  await list.press('Home')
+  await list.press('Enter')
+  await expect(panel(page).getByRole('heading', { name: 'use object-oriented programming' })).toBeVisible()
+  await graph.press(']')
+  await expect(panel(page).getByRole('heading', { name: 'C#' })).toBeVisible()
+  await graph.press('[')
+  await expect(panel(page).getByRole('heading', { name: 'use object-oriented programming' })).toBeVisible()
+  await graph.press('Escape')
+  await expect(panel(page)).toHaveCount(0)
+
+  // The legend hides a kind from the graph and the list.
+  await canvas(page).getByRole('button', { name: 'Close the list' }).click()
+  const occupations = canvas(page).getByRole('button', { name: /Occupations/ })
+  await occupations.click()
+  await expect(occupations).toHaveAttribute('aria-pressed', 'false')
+  await canvas(page).getByRole('button', { name: 'Nodes', exact: true }).click()
+  await expect(list.getByRole('option')).toHaveCount(21 - 14)
+})
+
+test.describe('reduced motion', () => {
+  test.use({ reducedMotion: 'reduce' })
+
+  test('the graph does not turn', async ({ page }) => {
+    await page.goto('/')
+    await send(page, '/map use object-oriented programming')
+    const graph = canvas(page).locator('[data-rotating]')
+    await expect(graph.locator('canvas')).toBeVisible()
+    await page.waitForTimeout(1500) // longer than the assembly would take
+    await expect(graph).toHaveAttribute('data-rotating', 'false')
+    await expect(canvas(page).getByRole('button', { name: /turning/ })).toHaveCount(0)
+  })
+})
+
+test('without WebGL the map shows its node list', async ({ page }) => {
+  await page.addInitScript(() => {
+    const real = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+      return type === 'webgl2' ? null : (real as (...a: unknown[]) => unknown).call(this, type, ...rest)
+    } as typeof real
+  })
+  await page.goto('/')
+  await send(page, '/map use object-oriented programming')
+  await expect(canvas(page)).toContainText('3D view needs WebGL; showing the list')
+  await canvas(page).getByRole('option', { name: /C#/ }).click()
+  await expect(panel(page)).toContainText('12 of 50 links')
 })
 
 test('a path question opens a Path tab, and Show on map opens a map tab', async ({ page }) => {
@@ -89,6 +177,15 @@ test('a market list opens a discover tab; a pick and re-run show the delta', asy
   await expect(canvas(page).getByTestId('delta')).toContainText('links 3 → 4')
   await expect(card(page, 'discover')).toContainText('4 links')
   await shot(page, 'market')
+
+  // A new depth keeps the pick: without it the sample data would go back to 3 links.
+  await canvas(page).getByRole('button', { name: 'Scope' }).click()
+  const form = page.getByRole('form', { name: 'Re-run market list' })
+  await form.getByLabel('Depth').fill('3')
+  await form.getByRole('button', { name: 'Re-run' }).click()
+  await expect(canvas(page).getByTestId('delta')).toContainText('totals did not change')
+  await expect(canvas(page).getByTestId('applied-picks')).toBeVisible()
+  await expect(canvas(page).getByRole('tablist', { name: 'Open artifacts' }).getByRole('tab')).toHaveCount(1)
 })
 
 test('Ctrl+K opens a node card as a canvas tab', async ({ page }) => {
@@ -157,9 +254,8 @@ test('chips insert a template with the cursor at the argument', async ({ page })
 test('Ask about this fills the composer and sends the node id', async ({ page }) => {
   await page.goto('/')
   await send(page, '/map use object-oriented programming')
-  await canvas(page).getByText(/List view/).click()
-  await canvas(page).getByRole('region', { name: 'Nodes' }).getByRole('button').first().click()
-  await canvas(page).getByRole('button', { name: 'Ask about this' }).click()
+  await pickNode(page, 0)
+  await panel(page).getByRole('button', { name: 'Ask about this' }).click()
 
   await expect(ask(page)).toHaveValue(/^tell me about /)
   await expect(page.getByTestId('context-pill')).toContainText('Context:')

@@ -5,7 +5,6 @@ import { GraphList } from '@/components/graph-list'
 import { GraphStage } from '@/components/graph-stage'
 import { NodePanel } from '@/components/node-panel'
 import { SuiteStatus } from '@/components/suite-status'
-import { Button } from '@/components/ui/button'
 import { useWorkspace } from '@/components/workspace'
 import type { Artifact } from '@/lib/artifacts'
 import { fromSuccessors } from '@/lib/graph'
@@ -54,13 +53,7 @@ export function SuccessorsPanel({ artifact }: { artifact: Artifact }) {
             onSelect={setSelected}
             label={`Tree of ${graph.nodes.length} skills and ${graph.edges.length} links. A list view follows.`}
             panel={node && (
-              <NodePanel node={node} onClose={() => setSelected(null)} onAsk={(n) => requestComposer(`tell me about ${n.label}`, false, { nodeId: n.id, label: n.label })}>
-                {!node.isStart && (
-                  <Button size="sm" onClick={() => requestComposer(`/successors ${node.id}`, true)}>
-                    Show what follows this
-                  </Button>
-                )}
-              </NodePanel>
+              <NodePanel node={node} graph={graph} onClose={() => setSelected(null)} onSelect={setSelected} />
             )}
           />
         ) : (
