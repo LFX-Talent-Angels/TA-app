@@ -41,13 +41,11 @@ interface Turn {
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.')
 
+/** With the sample list above them, the four ways in: a question, a map, a path and a list. */
 const EXAMPLES = [
-  { title: 'chef', text: 'chef', blurb: 'One name, all five taxonomies, and a card with the published facts.' },
-  { title: 'Compare two roles', text: 'compare web developer and software developer in ESCO', blurb: 'See how two occupations differ in one taxonomy.' },
-  { title: 'Pay and outlook', text: 'what is the pay and outlook for software developers in BLS?', blurb: 'Median wage, projected growth and openings, with the source.' },
-  { title: 'From one job to another', text: 'path from nurse to midwife in ESCO', blurb: 'The skill gap, the routes between them and a learning order.' },
+  { title: 'Ask a question', text: 'what is the pay and outlook for software developers in BLS?', blurb: 'Median wage, projected growth and openings, with the source.' },
   { title: 'Map a skill', text: '/map object-oriented programming', blurb: 'What surrounds it in the graph, node by node.' },
-  { title: 'What comes next', text: '/successors marketing principles', blurb: 'What a skill leads to, with the taxonomy’s word kept apart from ours.' },
+  { title: 'From one job to another', text: 'path from nurse to midwife in ESCO', blurb: 'The skill gap, the routes between them and a learning order.' },
 ]
 
 /** `text: null` leaves the composer alone: the chip only explains what is not here yet. */

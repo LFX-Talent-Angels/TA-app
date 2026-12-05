@@ -5,6 +5,7 @@ import { useSettings } from '@/api/settings'
 import { ArtifactPanel } from '@/components/artifacts/artifact-panel'
 import { Button } from '@/components/ui/button'
 import { CommandPalette } from '@/components/command-palette'
+import { ServiceBanner } from '@/components/service-banner'
 import { HealthChip } from '@/components/health-chip'
 import { ProfileMenu } from '@/components/profile-menu'
 import { TaxonomiesSheet } from '@/components/taxonomies-sheet'
@@ -314,6 +315,7 @@ function Shell() {
                 </Button>
               )}
             </header>
+            <ServiceBanner />
             <div className="min-h-0 flex-1 overflow-y-auto">
               <div className={cn('mx-auto flex min-h-full w-full max-w-3xl flex-col px-5', onChat ? 'pt-5' : 'py-6')}>
                 <Outlet />

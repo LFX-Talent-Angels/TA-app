@@ -8,8 +8,9 @@ const ask = (page: import('@playwright/test').Page) => page.getByRole('combobox'
 test('landing: an example card prefills the composer and sends nothing', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Ask about any job or skill')
-  await page.getByRole('button', { name: /Compare two roles/ }).click()
-  await expect(ask(page)).toHaveValue('compare web developer and software developer in ESCO')
+  await expect(page.getByRole('list', { name: 'Examples' }).getByRole('button')).toHaveCount(4)
+  await page.getByRole('button', { name: /From one job to another/ }).click()
+  await expect(ask(page)).toHaveValue('path from nurse to midwife in ESCO')
   // Still a new chat: the card filled the box, it did not send.
   await expect(page).toHaveURL(/\/$/)
   await expect(page.getByRole('log')).not.toContainText('Working')
@@ -239,4 +240,25 @@ test('a clarifying question offers quick replies that send', async ({ page }) =>
   await quick.getByRole('button', { name: 'data analyst' }).click()
   await expect(page.getByRole('log', { name: 'Conversation' })).toContainText('data analyst')
   await expect(quick).toHaveCount(0)
+})
+
+test('an engine that is down says how to start it', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('ta.settings.v1', JSON.stringify({ mock: false })))
+  await page.route('http://127.0.0.1:8000/**', (route) => route.abort())
+  await page.goto('/')
+  await expect(page.getByRole('alert')).toContainText('scripts/start-web.sh')
+  await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible()
+})
+
+test('a graph that is down shows one banner with the fix', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('ta.settings.v1', JSON.stringify({ mock: false })))
+  await page.route('http://127.0.0.1:8000/**', (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path !== '/v1/health') return route.fulfill({ status: 404, json: { detail: 'not found' } })
+    return route.fulfill({ json: { status: 'degraded', neo4j_reachable: false, suites: [], llm_provider: 'none', llm_model: '', llm_error: null } })
+  })
+  await page.goto('/')
+  const banner = page.getByRole('alert').filter({ hasText: 'graph database is not reachable' })
+  await expect(banner).toContainText('docker restart ta-neo4j')
+  await expect(banner.getByRole('button', { name: 'Try again' })).toBeVisible()
 })

@@ -111,6 +111,7 @@ export function ProfileGate({ children }: { children: ReactNode }) {
     return (
       <div role="alert" className="mx-auto max-w-xl space-y-3 p-8">
         <p>{list.error}</p>
+        <p className="text-sm text-muted-foreground">To start everything, run <code className="rounded bg-muted px-1">scripts/start-web.sh</code> in a terminal, wait a moment, then retry. More help: GUIDE.md.</p>
         <Button variant="outline" onClick={list.retry}>Retry</Button>
       </div>
     )
