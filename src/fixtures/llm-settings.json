@@ -95,6 +95,8 @@
   "provider": "litellm",
   "preset": "azure_ai",
   "model": "azure_ai/sample-model",
+  "intent_model": "",
+  "answer_model": "",
   "answer_mode": "structured",
   "reasoning": false
  },

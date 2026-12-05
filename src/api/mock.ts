@@ -350,7 +350,19 @@ export async function mockResponse(method: string, path: string, body?: unknown)
     const b = body as LlmSettingsIn
     const cur = await llmSettings()
     const model = b.model || cur.providers.find((p) => p.id === b.provider)?.default_model || ''
-    llmMock = { ...cur, current: { provider: b.provider === 'none' ? 'none' : 'litellm', preset: b.provider, model, answer_mode: b.answer_mode ?? cur.current.answer_mode, reasoning: b.reasoning ?? cur.current.reasoning }, saved_file: true }
+    llmMock = {
+      ...cur,
+      current: {
+        provider: b.provider === 'none' ? 'none' : 'litellm',
+        preset: b.provider,
+        model,
+        intent_model: b.intent_model ?? cur.current.intent_model ?? '',
+        answer_model: b.answer_model ?? cur.current.answer_model ?? '',
+        answer_mode: b.answer_mode ?? cur.current.answer_mode,
+        reasoning: b.reasoning ?? cur.current.reasoning,
+      },
+      saved_file: true,
+    }
     return { ...llmMock, warnings: [] }
   }
   if (key === 'DELETE /v1/settings/llm') {
