@@ -3,8 +3,8 @@ import { EXAMPLE_ITEMS } from './market'
 /** What `/market` becomes: a new chat with the example list already in the composer. */
 export const MARKET_HINT = `Map how these connect: ${EXAMPLE_ITEMS.slice(0, 4).join(', ')}`
 
-/** What `/tagging` becomes: a new chat that says what tagging needs first. */
-export const TAG_HINT = 'Tag against the taxonomies: attach a file, then ask me to tag its rows'
+/** What `/tagging` becomes: a new chat that says how tagging starts. */
+export const TAG_HINT = 'Tag against the taxonomies: attach a file with the paperclip'
 
 /**
  * The command a removed page becomes. Old links keep working because each one lands in a new

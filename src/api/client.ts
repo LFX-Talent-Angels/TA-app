@@ -6,12 +6,22 @@ import type {
   ChatRequest, ChatResponse, CommandInfo, Me, Profile, SessionInfo, DiscoverRequest, DiscoverResponse, HealthResponse, LlmSettings, LlmSettingsIn, JobState, Manifest, MapRequest, MapResponse,
   PathfindRequest, PathfindResponse, QueryRequest, QueryResponse, RoadmapRequest, RoadmapResponse, RunRequest,
   SessionCreated, SessionErased, SessionHistory, SuccessorsRequest, SuccessorsResponse, TagRequest,
+  TagDecision, TagDecisionResult, TagFileKind, TagFiles, TagRows, TagUpload,
 } from './types'
 
 export { ApiError } from './errors'
 
-async function call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
-  const { mock, fallback } = getSettings()
+interface Opts {
+  /** Never answer from sample data: the call is about the user's own file or decisions. */
+  noFallback?: boolean
+  /** The response is a file. */
+  blob?: boolean
+}
+
+async function call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal, opts: Opts = {}): Promise<T> {
+  const { mock } = getSettings()
+  const fallback = !opts.noFallback && getSettings().fallback
+  const raw = body instanceof Blob
   if (mock) return (await mockResponse(method, path, body)) as T
   let res: Response
   try {
@@ -19,10 +29,10 @@ async function call<T>(method: string, path: string, body?: unknown, signal?: Ab
       method,
       signal,
       headers: {
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(body === undefined ? {} : { 'Content-Type': raw ? 'application/octet-stream' : 'application/json' }),
         ...(getProfile() ? { 'X-TA-User': getProfile() as string } : {}),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
     })
   } catch (err) {
     if (signal?.aborted) throw err
@@ -32,8 +42,14 @@ async function call<T>(method: string, path: string, body?: unknown, signal?: Ab
     }
     throw new ApiError(0, `Cannot reach the API at ${API_URL}. Start it, or turn on sample data in Settings.`)
   }
+  if (opts.blob && res.ok) return (await res.blob()) as T
   const text = await res.text()
-  const data: unknown = text ? JSON.parse(text) : null
+  let data: unknown = null
+  try {
+    data = text ? JSON.parse(text) : null
+  } catch {
+    if (res.ok) throw new ApiError(res.status, 'The API sent something that is not JSON.')
+  }
   if (!res.ok) {
     const d = data as { detail?: unknown; error?: unknown } | null
     const msg = typeof d?.detail === 'string' ? d.detail : typeof d?.error === 'string' ? d.error : `HTTP ${res.status}`
@@ -77,6 +93,14 @@ export const api = {
   startJob: (b: RunRequest<TagRequest> | RunRequest) => post<JobState>('/v1/jobs', b),
   jobStatus: (id: string, signal?: AbortSignal) => call<JobState>('GET', `/v1/jobs/${enc(id)}`, undefined, signal),
   cancelJob: (id: string) => post<JobState>(`/v1/jobs/${enc(id)}/cancel`, undefined),
+
+  // tag projects (the server needs TA_JOBS_ENABLED=1); the first run is `startJob`.
+  // Never from sample data when the API is down: sample rows would sit under the user's filename.
+  uploadTag: (file: File) => call<TagUpload>('POST', `/v1/tag/projects?filename=${enc(file.name)}`, file, undefined, { noFallback: true }),
+  tagRows: (id: string, offset = 0, limit = 500) => call<TagRows>('GET', `/v1/tag/projects/${enc(id)}/rows?offset=${offset}&limit=${limit}`, undefined, undefined, { noFallback: true }),
+  tagDecide: (id: string, decisions: TagDecision[]) => call<TagDecisionResult>('POST', `/v1/tag/projects/${enc(id)}/decisions`, { decisions }, undefined, { noFallback: true }),
+  tagFiles: (id: string) => call<TagFiles>('GET', `/v1/tag/projects/${enc(id)}/files`, undefined, undefined, { noFallback: true }),
+  tagFile: (id: string, kind: TagFileKind) => call<Blob>('GET', `/v1/tag/projects/${enc(id)}/files/${kind}`, undefined, undefined, { blob: true, noFallback: true }),
 
   // profiles: 404 means the server is not in local mode (one shared memory)
   profiles: () => call<Profile[]>('GET', '/v1/profiles'),

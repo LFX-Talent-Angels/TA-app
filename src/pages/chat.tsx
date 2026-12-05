@@ -3,8 +3,10 @@ import ReactMarkdown from 'react-markdown'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { ArrowUp, RotateCw, Square, X } from 'lucide-react'
 import { api } from '@/api/client'
+import { useSettings } from '@/api/settings'
 import type { ChatResponse, CommandInfo } from '@/api/types'
 import { SummaryCard } from '@/components/artifacts/summary-card'
+import { AttachButton } from '@/components/attach-button'
 import type { Candidate } from '@/components/disambiguation-picker'
 import { CanvasScope } from '@/components/node-link'
 import { ModelDialog } from '@/components/model-settings'
@@ -14,9 +16,11 @@ import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useWorkspace } from '@/components/workspace'
 import { useHealth } from '@/hooks/use-health'
-import { artifacts, fromTurn } from '@/lib/artifacts'
+import { artifacts, fromTurn, useArtifacts } from '@/lib/artifacts'
 import { answerMarkdown } from '@/lib/export'
+import { MAX_ITEMS } from '@/lib/market'
 import { suiteLabel } from '@/lib/suites'
+import { listFile, listItems, MAX_FILE_BYTES, readText, type TagContext } from '@/lib/tagging'
 import { cn } from '@/lib/utils'
 
 interface Turn {
@@ -30,7 +34,14 @@ interface Turn {
   error?: string
   /** The artifact this turn opened or updated, if any. */
   artifactId?: string
+  /** The three below are for an attached file, which sends nothing to chat. */
+  note?: string
+  problem?: string
+  /** A list: what can be done with it. `file` is what tagging would upload. */
+  offer?: { file: File; items: string[] }
 }
+
+const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.')
 
 const EXAMPLES = [
   { title: 'chef', text: 'chef', blurb: 'One name, all five taxonomies, and a card with the published facts.' },
@@ -47,8 +58,8 @@ const CHIPS: { label: string; text: string | null; caret?: number; hint?: string
   { label: 'Path', text: 'path from  to ', caret: 'path from '.length },
   { label: 'What comes next', text: '/successors ' },
   { label: 'What comes before', text: '/predecessors ' },
-  { label: 'Market list', text: 'connect these: ', hint: 'Paste your list, separated by commas. Attaching a file comes in a later phase.' },
-  { label: 'Tag', text: null, hint: 'Tagging needs a file. Attaching comes in a later phase.' },
+  { label: 'Market list', text: 'connect these: ', hint: 'Paste your list, separated by commas, or attach a .txt or one-column .csv.' },
+  { label: 'Tag a file', text: null },
 ]
 
 function Pending() {
@@ -210,7 +221,12 @@ function ChatView({ sessionId, initialDraft, deepLink }: { sessionId: string | n
   const activeSession = useRef<string | null>(sessionId)
   const composerSeqSeen = useRef(0)
   const deepLinkedFor = useRef<string | null | undefined>(undefined)
-  const busy = turns.some((t) => t.status === 'pending')
+  const fileRef = useRef<HTMLInputElement>(null)
+  const running = turns.find((t) => t.status === 'pending')
+  const busy = !!running
+  const { health } = useHealth()
+  const { mock } = useSettings()
+  const canAttach = mock || !!health?.jobs_enabled
 
   // A deep link (?a=<artifactId>) opens that tab once the conversation it belongs to is on
   // screen. Runs at most once per sessionId; unknown ids are ignored.
@@ -300,20 +316,24 @@ function ChatView({ sessionId, initialDraft, deepLink }: { sessionId: string | n
 
   const patch = (id: number, p: Partial<Turn>) => setTurns((cur) => cur.map((t) => (t.id === id ? { ...t, ...p } : t)))
 
+  /** The conversation on screen, created now if this is its first thing. */
+  async function ensureSession(): Promise<string> {
+    if (activeSession.current) return activeSession.current
+    const sid = (await api.createSession()).session_id
+    activeSession.current = sid
+    // The route change must not reload the turns we are about to draw.
+    shownFor.current = sid
+    void navigate(`/c/${encodeURIComponent(sid)}`, { replace: true })
+    artifacts.bindSession(sid)
+    return sid
+  }
+
   async function send(question: string, shown = question) {
     const id = nextId.current++
     setTurns((cur) => [...cur, { id, question, shown, status: 'pending' }])
     try {
       // A conversation exists before its first turn, so Stop has something to stop.
-      let sid = activeSession.current
-      if (!sid) {
-        sid = (await api.createSession()).session_id
-        activeSession.current = sid
-        // The route change must not reload the turns we are about to draw.
-        shownFor.current = sid
-        void navigate(`/c/${encodeURIComponent(sid)}`, { replace: true })
-        artifacts.bindSession(sid)
-      }
+      let sid = await ensureSession()
       const response = await api.chat({ text: question, session_id: sid })
       // The user may have switched conversation while this ran: it is not the one on screen now.
       if (activeSession.current !== sid) return refreshThreads()
@@ -330,6 +350,63 @@ function ChatView({ sessionId, initialDraft, deepLink }: { sessionId: string | n
       if (response.request) setDialog(response.request)
     } catch (e) {
       patch(id, { status: 'error', error: e instanceof Error ? e.message : 'Something went wrong.' })
+    }
+  }
+
+  /** Upload, start the tag job, open the tab. Leaves quietly if the conversation was switched. */
+  async function tag(turn: number, file: File) {
+    const from = activeSession.current
+    const up = await api.uploadTag(file)
+    if (activeSession.current !== from) return
+    await ensureSession()
+    const noLlm = !(health?.jobs_allow_model && health.llm_provider !== 'none')
+    const context: TagContext = { projectId: up.id, filename: up.filename, path: up.path, noLlm, rows: up.rows, losses: up.losses }
+    try {
+      context.jobId = (await api.startJob({ capability: 'tag', input: { path: up.path, no_llm: noLlm } })).id
+    } catch (e) {
+      context.startError = message(e) // the upload is kept: the tab offers to start again
+    }
+    const a = artifacts.openTag(up.id, up.filename, context)
+    patch(turn, { status: 'done', offer: undefined, artifactId: a.id, note: [`${up.rows} rows. The table is in the canvas.`, ...up.warnings].join(' ') })
+    openCanvas({ focus: false })
+    refreshThreads()
+  }
+
+  async function attach(file: File) {
+    const id = nextId.current++
+    setTurns((cur) => [...cur, { id, question: '', shown: `Attached ${file.name}`, status: 'pending' }])
+    try {
+      if (file.size > MAX_FILE_BYTES) throw new Error('The file is larger than 10 MB.')
+      if (/\.(txt|csv)$/i.test(file.name)) {
+        const text = await readText(file)
+        const items = listItems(file.name, text)
+        if (items) {
+          if (!items.length) throw new Error('There is nothing in this file.')
+          const note = `A list of ${items.length} ${items.length === 1 ? 'line' : 'lines'}. What should happen with it?`
+          return patch(id, { status: 'done', note, offer: { file: listFile(file, text, items), items } })
+        }
+      }
+      await tag(id, file)
+    } catch (e) {
+      patch(id, { status: 'error', error: message(e) })
+    }
+  }
+
+  /** One of the two buttons under a list. A failure leaves them there to try again. */
+  async function fromList(turn: Turn, what: 'map' | 'tag') {
+    const { file, items } = turn.offer!
+    patch(turn.id, { status: 'pending', problem: undefined })
+    try {
+      if (what === 'tag') return await tag(turn.id, file)
+      const from = activeSession.current
+      const output = await api.discover({ items: items.map((item) => ({ item })) })
+      if (activeSession.current !== from) return
+      await ensureSession()
+      const a = artifacts.addList(output as unknown as Record<string, unknown>)
+      patch(turn.id, { status: 'done', artifactId: a.id })
+      openCanvas({ focus: false })
+    } catch (e) {
+      patch(turn.id, { status: 'done', problem: message(e) })
     }
   }
 
@@ -412,7 +489,10 @@ function ChatView({ sessionId, initialDraft, deepLink }: { sessionId: string | n
     void send(t.question, t.shown)
   }
 
-  const empty = turns.length === 0 && !loadingTurns
+  // What an attached file made has no turn on the server: after a reload this is the way back to it.
+  const { all } = useArtifacts()
+  const kept = loadingTurns ? [] : all.filter((a) => a.turnId === null && (a.kind === 'tag' || a.kind === 'discover') && !turns.some((t) => t.artifactId === a.id))
+  const empty = turns.length === 0 && !loadingTurns && kept.length === 0
 
   return (
     <div className="flex flex-1 flex-col">
@@ -435,6 +515,7 @@ function ChatView({ sessionId, initialDraft, deepLink }: { sessionId: string | n
                 )}
               </div>
             )}
+            {t.status === 'done' && !t.response && <Attached turn={t} busy={busy} onMap={() => void fromList(t, 'map')} onTag={() => void fromList(t, 'tag')} />}
             {t.status === 'done' && (
               <Answer
                 turn={t}
@@ -447,6 +528,11 @@ function ChatView({ sessionId, initialDraft, deepLink }: { sessionId: string | n
             )}
           </div>
         ))}
+        {kept.length > 0 && (
+          <section aria-label="From attached files" className="space-y-1 pl-6.5">
+            {kept.map((a) => <SummaryCard key={a.id} id={a.id} />)}
+          </section>
+        )}
         <div ref={endRef} />
       </div>
       </CanvasScope>
@@ -456,7 +542,20 @@ function ChatView({ sessionId, initialDraft, deepLink }: { sessionId: string | n
           <ul aria-label="Command templates" className="-ml-0.5 flex flex-wrap gap-0.5">
             {CHIPS.map((c) => (
               <li key={c.label}>
-                <button type="button" className="rounded px-1.5 py-0.5 text-[13px] text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => { setChipHint(c.hint ?? null); if (c.text !== null) prefill(c.text, c.caret) }}>{c.label}</button>
+                <button
+                  type="button"
+                  className="rounded px-1.5 py-0.5 text-[13px] text-muted-foreground hover:bg-muted hover:text-foreground"
+                  onClick={() => {
+                    if (c.text !== null) {
+                      setChipHint(c.hint ?? null)
+                      return prefill(c.text, c.caret)
+                    }
+                    setChipHint(canAttach ? null : 'Tagging is off on this server. The operator can turn it on with TA_JOBS_ENABLED=1.')
+                    if (canAttach && !busy) fileRef.current?.click()
+                  }}
+                >
+                  {c.label}
+                </button>
               </li>
             ))}
           </ul>
@@ -487,6 +586,7 @@ function ChatView({ sessionId, initialDraft, deepLink }: { sessionId: string | n
                 ))}
               </ul>
             )}
+            {canAttach && <AttachButton inputRef={fileRef} onPick={(f) => void attach(f)} disabled={busy} />}
             <label htmlFor="ask" className="sr-only">Ask a question, or type / for commands</label>
             <Input
               id="ask"
@@ -510,12 +610,12 @@ function ChatView({ sessionId, initialDraft, deepLink }: { sessionId: string | n
               maxLength={1000}
               className="h-9 border-0 bg-transparent focus-visible:ring-0 focus-visible:outline-none dark:bg-transparent"
             />
-            {busy ? (
+            {running?.question ? (
               <Button type="button" variant="outline" size="icon" onClick={stop} aria-label="Stop" title="Stop (Esc)">
                 <Square aria-hidden />
               </Button>
             ) : (
-              <Button type="submit" size="icon" disabled={!draft.trim()} aria-label="Ask" title="Ask">
+              <Button type="submit" size="icon" disabled={busy || !draft.trim()} aria-label="Ask" title="Ask">
                 <ArrowUp aria-hidden />
               </Button>
             )}
@@ -525,6 +625,25 @@ function ChatView({ sessionId, initialDraft, deepLink }: { sessionId: string | n
       </form>
 
       <ModelDialog open={dialog !== null} onOpenChange={(o) => !o && setDialog(null)} title={dialog === 'model_pick' ? 'Pick a model' : 'Connect a model'} />
+    </div>
+  )
+}
+
+/** What came of an attached file: a line about it, what to do with a list, and its tab. */
+function Attached({ turn, onMap, onTag, busy }: { turn: Turn; onMap: () => void; onTag: () => void; busy: boolean }) {
+  const long = (turn.offer?.items.length ?? 0) > MAX_ITEMS
+  return (
+    <div className="space-y-2 pl-6.5">
+      {turn.note && <p className="text-sm">{turn.note}</p>}
+      {turn.offer && (
+        <div className="-ml-2.5 flex flex-wrap items-center gap-1">
+          <Button size="sm" variant="ghost" className="text-primary" disabled={busy || long} onClick={onMap}>Map how these connect</Button>
+          <Button size="sm" variant="ghost" className="text-primary" disabled={busy} onClick={onTag}>Tag against taxonomies</Button>
+          {long && <span className="pl-2.5 text-xs text-muted-foreground">Mapping takes up to {MAX_ITEMS} lines.</span>}
+        </div>
+      )}
+      {turn.problem && <p role="alert" className="border-l-2 border-destructive pl-3 text-sm">{turn.problem}</p>}
+      {turn.artifactId && <SummaryCard id={turn.artifactId} />}
     </div>
   )
 }

@@ -341,6 +341,8 @@ export interface ExportItem {
   label: string
   /** Why it cannot be used right now. */
   off?: string
+  /** Lines under the label: what to know before taking it. */
+  notes?: string[]
   /** Said when it worked, where nothing else shows it. */
   done?: string
   run: () => unknown

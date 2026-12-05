@@ -4,6 +4,7 @@ import { MapPanel } from '@/components/artifacts/map-panel'
 import { NodeCardPanel } from '@/components/artifacts/node-card-panel'
 import { PathPanel } from '@/components/artifacts/path-panel'
 import { SuccessorsPanel } from '@/components/artifacts/successors-panel'
+import { TagWorkbench } from '@/components/artifacts/tag-workbench'
 import { ExportSlot } from '@/components/export-menu'
 import { TabList } from '@/components/tab-list'
 import { artifacts, domKey, useArtifacts, type Artifact } from '@/lib/artifacts'
@@ -22,6 +23,8 @@ function Dispatch({ artifact }: { artifact: Artifact }) {
       return <DiscoverPanel artifact={artifact} />
     case 'node':
       return <NodeCardPanel artifact={artifact} />
+    case 'tag':
+      return <TagWorkbench artifact={artifact} />
   }
 }
 

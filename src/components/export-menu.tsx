@@ -3,6 +3,7 @@
 import { createContext, use, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Download } from 'lucide-react'
+import { ApiError } from '@/api/errors'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import type { ExportItem } from '@/lib/export'
@@ -22,12 +23,13 @@ function Items({ items, say }: { items: () => ExportItem[]; say: (text: string) 
           say(item.done ?? '')
         } catch (e) {
           console.error(e)
-          say('That did not work. Try another format.')
+          say(e instanceof ApiError ? e.message : 'That did not work. Try another format.')
         }
       }}
     >
       {item.label}
       {item.off && <span className="text-xs">{item.off}</span>}
+      {item.notes?.map((n) => <span key={n} className="break-words text-xs text-muted-foreground">{n}</span>)}
     </DropdownMenuItem>
   ))
 }
@@ -47,7 +49,7 @@ export function ExportMenu({ items }: { items: () => ExportItem[] }) {
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="sm" className="text-muted-foreground"><Download aria-hidden /> Export</Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuContent align="end" className="w-64">
           <Items items={items} say={say} />
         </DropdownMenuContent>
       </DropdownMenu>

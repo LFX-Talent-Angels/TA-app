@@ -1,0 +1,580 @@
+{
+ "_synthetic": "hand-written sample rows in the shape of GET /v1/tag/projects/{id}/rows; ids are made up",
+ "suites": [
+  "esco",
+  "onet"
+ ],
+ "rows": [
+  {
+   "row_id": "1",
+   "unit_key": "k_sample001",
+   "source_row": 2,
+   "text": "Write SQL queries to filter, join and aggregate tables",
+   "context": [
+    "Data foundations"
+   ],
+   "taxonomies": {
+    "esco": {
+     "verdict": "accepted",
+     "status": "Accepted",
+     "tags": [
+      {
+       "id": "esco:skill:sample-0001",
+       "label": "SQL"
+      }
+     ],
+     "alternatives": [],
+     "covers": {},
+     "missing_skill": null,
+     "base_fp": "f_sample001",
+     "changed_by_you": false,
+     "retry_pending": false
+    },
+    "onet": {
+     "verdict": "review",
+     "status": "Needs review",
+     "tags": [
+      {
+       "id": "onet:task:22901",
+       "label": "Write or modify database queries"
+      }
+     ],
+     "alternatives": [
+      {
+       "index": 2,
+       "id": "onet:task:22902",
+       "label": "Develop database parameters or specifications"
+      },
+      {
+       "index": 3,
+       "id": "onet:task:22903",
+       "label": "Test database performance"
+      }
+     ],
+     "covers": {},
+     "missing_skill": null,
+     "base_fp": "f_sample002",
+     "changed_by_you": false,
+     "retry_pending": false
+    }
+   }
+  },
+  {
+   "row_id": "2",
+   "unit_key": "k_sample002",
+   "source_row": 3,
+   "text": "Clean and reshape data with Python and pandas",
+   "context": [
+    "Data foundations"
+   ],
+   "taxonomies": {
+    "esco": {
+     "verdict": "review",
+     "status": "Needs review",
+     "tags": [
+      {
+       "id": "esco:skill:sample-0002",
+       "label": "Python (computer programming)"
+      }
+     ],
+     "alternatives": [
+      {
+       "index": 2,
+       "id": "esco:skill:sample-0003",
+       "label": "perform data cleansing"
+      },
+      {
+       "index": 3,
+       "id": "esco:skill:sample-0004",
+       "label": "manage data"
+      }
+     ],
+     "covers": {},
+     "missing_skill": null,
+     "base_fp": "f_sample003",
+     "changed_by_you": false,
+     "retry_pending": false
+    },
+    "onet": {
+     "verdict": "accepted",
+     "status": "Accepted",
+     "tags": [
+      {
+       "id": "onet:task:22904",
+       "label": "Clean or manipulate raw data using statistical software"
+      }
+     ],
+     "alternatives": [],
+     "covers": {},
+     "missing_skill": null,
+     "base_fp": "f_sample004",
+     "changed_by_you": false,
+     "retry_pending": false
+    }
+   }
+  },
+  {
+   "row_id": "3",
+   "unit_key": "k_sample003",
+   "source_row": 4,
+   "text": "Explain descriptive statistics such as mean, median and variance",
+   "context": [
+    "Data foundations"
+   ],
+   "taxonomies": {
+    "esco": {
+     "verdict": "accepted",
+     "status": "Accepted",
+     "tags": [
+      {
+       "id": "esco:skill:sample-0005",
+       "label": "statistics"
+      }
+     ],
+     "alternatives": [],
+     "covers": {},
+     "missing_skill": null,
+     "base_fp": "f_sample005",
+     "changed_by_you": false,
+     "retry_pending": false
+    },
+    "onet": {
+     "verdict": "accepted",
+     "status": "Accepted",
+     "tags": [
+      {
+       "id": "onet:task:22905",
+       "label": "Report results of statistical analyses"
+      }
+     ],
+     "alternatives": [],
+     "covers": {},
+     "missing_skill": null,
+     "base_fp": "f_sample006",
+     "changed_by_you": false,
+     "retry_pending": false
+    }
+   }
+  },
+  {
+   "row_id": "4",
+   "unit_key": "k_sample004",
+   "source_row": 5,
+   "text": "Build dashboards that communicate findings to managers",
+   "context": [
+    "Analysis"
+   ],
+   "taxonomies": {
+    "esco": {
+     "verdict": "adjacent",
+     "status": "Partial",
+     "tags": [
+      {
+       "id": "esco:skill:sample-0006",
+       "label": "visual presentation techniques"
+      }
+     ],
+     "alternatives": [
+      {
+       "index": 2,
+       "id": "esco:skill:sample-0007",
+       "label": "deliver visual presentation of data"
+      }
+     ],
+     "covers": {
+      "esco:skill:sample-0006": "presenting findings; not building dashboards"
+     },
+     "missing_skill": null,
+     "base_fp": "f_sample007",
+     "changed_by_you": false,
+     "retry_pending": false
+    },
+    "onet": {
+     "verdict": "accepted",
+     "status": "Accepted",
+     "tags": [
+      {
+       "id": "onet:task:22906",
+       "label": "Create graphs, charts or other visualizations"
+      }
+     ],
+     "alternatives": [],
+     "covers": {},
+     "missing_skill": null,
+     "base_fp": "f_sample008",
+     "changed_by_you": false,
+     "retry_pending": false
+    }
+   }
+  },
+  {
+   "row_id": "5",
+   "unit_key": "k_sample005",
+   "source_row": 6,
+   "text": "Apply hypothesis testing to compare two groups",
+   "context": [
+    "Analysis"
+   ],
+   "taxonomies": {
+    "esco": {
+     "verdict": "review",
+     "status": "Needs review",
+     "tags": [
+      {
+       "id": "esco:skill:sample-0008",
+       "label": "perform scientific research"
+      }
+     ],
+     "alternatives": [
+      {
+       "index": 2,
+       "id": "esco:skill:sample-0009",
+       "label": "apply statistical analysis techniques"
+      },
+      {
+       "index": 3,
+       "id": "esco:skill:sample-0010",
+       "label": "statistics"
+      },
+      {
+       "index": 4,
+       "id": "esco:skill:sample-0011",
+       "label": "conduct quantitative research"
+      }
+     ],
+     "covers": {},
+     "missing_skill": null,
+     "base_fp": "f_sample009",
+     "changed_by_you": false,
+     "retry_pending": false
+    },
+    "onet": {
+     "verdict": "review",
+     "status": "Needs review",
+     "tags": [
+      {
+       "id": "onet:task:22907",
+       "label": "Apply sampling techniques"
+      }
+     ],
+     "alternatives": [
+      {
+       "index": 2,
+       "id": "onet:task:22908",
+       "label": "Test hypotheses using statistical methods"
+      }
+     ],
+     "covers": {},
+     "missing_skill": null,
+     "base_fp": "f_sample010",
+     "changed_by_you": false,
+     "retry_pending": false
+    }
+   }
+  },
+  {
+   "row_id": "6",
+   "unit_key": "k_sample006",
+   "source_row": 7,
+   "text": "Design and normalise relational database schemas",
+   "context": [
+    "Analysis"
+   ],
+   "taxonomies": {
+    "esco": {
+     "verdict": "accepted",
+     "status": "Accepted",
+     "tags": [
+      {
+       "id": "esco:skill:sample-0012",
+       "label": "design database scheme"
+      }
+     ],
+     "alternatives": [],
+     "covers": {},
+     "missing_skill": null,
+     "base_fp": "f_sample011",
+     "changed_by_you": false,
+     "retry_pending": false
+    },
+    "onet": {
+     "verdict": "accepted",
+     "status": "Accepted",
+     "tags": [
+      {
+       "id": "onet:task:22909",
+       "label": "Design databases"
+      }
+     ],
+     "alternatives": [],
+     "covers": {},
+     "missing_skill": null,
+     "base_fp": "f_sample012",
+     "changed_by_you": false,
+     "retry_pending": false
+    }
+   }
+  },
+  {
+   "row_id": "7",
+   "unit_key": "k_sample007",
+   "source_row": 8,
+   "text": "Present results clearly to a non-technical audience",
+   "context": [
+    "Teamwork"
+   ],
+   "taxonomies": {
+    "esco": {
+     "verdict": "human_accepted",
+     "status": "Changed by you",
+     "tags": [
+      {
+       "id": "esco:skill:sample-0013",
+       "label": "present reports"
+      }
+     ],
+     "alternatives": [],
+     "covers": {},
+     "missing_skill": null,
+     "base_fp": "f_sample013",
+     "changed_by_you": true,
+     "retry_pending": false
+    },
+    "onet": {
+     "verdict": "review",
+     "status": "Needs review",
+     "tags": [
+      {
+       "id": "onet:task:22910",
+       "label": "Present information to audiences"
+      }
+     ],
+     "alternatives": [
+      {
+       "index": 2,
+       "id": "onet:task:22911",
+       "label": "Explain technical concepts to others"
+      }
+     ],
+     "covers": {},
+     "missing_skill": null,
+     "base_fp": "f_sample014",
+     "changed_by_you": false,
+     "retry_pending": false
+    }
+   }
+  },
+  {
+   "row_id": "8",
+   "unit_key": "k_sample008",
+   "source_row": 9,
+   "text": "Use Git to version and review code with a team",
+   "context": [
+    "Teamwork"
+   ],
+   "taxonomies": {
+    "esco": {
+     "verdict": "review",
+     "status": "Needs review",
+     "tags": [
+      {
+       "id": "esco:skill:sample-0014",
+       "label": "tools for software configuration management"
+      }
+     ],
+     "alternatives": [
+      {
+       "index": 2,
+       "id": "esco:skill:sample-0015",
+       "label": "use version control"
+      }
+     ],
+     "covers": {},
+     "missing_skill": null,
+     "base_fp": "f_sample015",
+     "changed_by_you": false,
+     "retry_pending": false
+    },
+    "onet": {
+     "verdict": "accepted",
+     "status": "Accepted",
+     "tags": [
+      {
+       "id": "onet:task:22912",
+       "label": "Collaborate with others to resolve technical issues"
+      }
+     ],
+     "alternatives": [],
+     "covers": {},
+     "missing_skill": null,
+     "base_fp": "f_sample016",
+     "changed_by_you": false,
+     "retry_pending": false
+    }
+   }
+  },
+  {
+   "row_id": "9",
+   "unit_key": "k_sample009",
+   "source_row": 10,
+   "text": "Train and evaluate a linear regression model",
+   "context": [
+    "Machine learning"
+   ],
+   "taxonomies": {
+    "esco": {
+     "verdict": "accepted",
+     "status": "Accepted",
+     "tags": [
+      {
+       "id": "esco:skill:sample-0016",
+       "label": "perform data mining"
+      }
+     ],
+     "alternatives": [],
+     "covers": {},
+     "missing_skill": null,
+     "base_fp": "f_sample017",
+     "changed_by_you": false,
+     "retry_pending": false
+    },
+    "onet": {
+     "verdict": "accepted",
+     "status": "Accepted",
+     "tags": [
+      {
+       "id": "onet:task:22913",
+       "label": "Test, validate and refine models"
+      }
+     ],
+     "alternatives": [],
+     "covers": {},
+     "missing_skill": null,
+     "base_fp": "f_sample018",
+     "changed_by_you": false,
+     "retry_pending": false
+    }
+   }
+  },
+  {
+   "row_id": "10",
+   "unit_key": "k_sample010",
+   "source_row": 11,
+   "text": "Evaluate the ethical impact of automated decision systems",
+   "context": [
+    "Machine learning"
+   ],
+   "taxonomies": {
+    "esco": {
+     "verdict": "gap",
+     "status": "Gap",
+     "tags": [],
+     "alternatives": [],
+     "covers": {},
+     "missing_skill": "ethics of automated decisions",
+     "base_fp": "f_sample019",
+     "changed_by_you": false,
+     "retry_pending": false
+    },
+    "onet": {
+     "verdict": "review",
+     "status": "Needs review",
+     "tags": [
+      {
+       "id": "onet:task:22914",
+       "label": "Evaluate data quality"
+      }
+     ],
+     "alternatives": [
+      {
+       "index": 2,
+       "id": "onet:task:22915",
+       "label": "Assess risks to business operations"
+      }
+     ],
+     "covers": {},
+     "missing_skill": null,
+     "base_fp": "f_sample020",
+     "changed_by_you": false,
+     "retry_pending": false
+    }
+   }
+  },
+  {
+   "row_id": "11",
+   "unit_key": "k_sample011",
+   "source_row": 12,
+   "text": "Plan a data project with agile methods",
+   "context": [
+    "Practice"
+   ],
+   "taxonomies": {
+    "esco": {
+     "verdict": "accepted",
+     "status": "Accepted",
+     "tags": [
+      {
+       "id": "esco:skill:sample-0017",
+       "label": "agile project management"
+      }
+     ],
+     "alternatives": [],
+     "covers": {},
+     "missing_skill": null,
+     "base_fp": "f_sample021",
+     "changed_by_you": false,
+     "retry_pending": false
+    },
+    "onet": {
+     "verdict": "accepted",
+     "status": "Accepted",
+     "tags": [
+      {
+       "id": "onet:task:22916",
+       "label": "Manage information technology projects"
+      }
+     ],
+     "alternatives": [],
+     "covers": {},
+     "missing_skill": null,
+     "base_fp": "f_sample022",
+     "changed_by_you": false,
+     "retry_pending": false
+    }
+   }
+  },
+  {
+   "row_id": "12",
+   "unit_key": "k_sample012",
+   "source_row": 13,
+   "text": "Reflect on personal learning in a portfolio",
+   "context": [
+    "Practice"
+   ],
+   "taxonomies": {
+    "esco": {
+     "verdict": "gap",
+     "status": "Gap",
+     "tags": [],
+     "alternatives": [],
+     "covers": {},
+     "missing_skill": null,
+     "base_fp": "f_sample023",
+     "changed_by_you": false,
+     "retry_pending": false
+    },
+    "onet": {
+     "verdict": "n/a",
+     "status": "",
+     "tags": [],
+     "alternatives": [],
+     "covers": {},
+     "missing_skill": null,
+     "base_fp": "f_sample024",
+     "changed_by_you": false,
+     "retry_pending": false
+    }
+   }
+  }
+ ]
+}

@@ -42,6 +42,7 @@ function countsText(a: Artifact, graph: Graph | null): string {
     const before = a.discover.before as unknown as DiscoverResponse['summary'] | undefined
     return before ? `${base} (links ${before.links} before)` : base
   }
+  if (a.kind === 'tag') return `${(a.context as { rows?: number }).rows ?? 0} rows`
   return 'Node card'
 }
 
@@ -86,6 +87,11 @@ function Thumb({ a, graph }: { a: Artifact; graph: Graph | null }) {
       }
     })
     links = [...pos.keys()].flatMap((from) => [...pos.keys()].filter((to) => Number(to.split(':')[0]) === Number(from.split(':')[0]) + 1).map((to): [string, string] => [from, to]))
+  } else if (a.kind === 'tag') {
+    // A table: one mark per row.
+    for (let k = 0; k < 4; k++) pos.set(`row:${k}`, { x: 10, y: 12 + k * 8, fill: k === 2 ? 'fill-v-review' : 'fill-v-accepted' })
+    for (let k = 0; k < 4; k++) pos.set(`end:${k}`, { x: 38, y: 12 + k * 8, fill: 'fill-muted-foreground' })
+    links = [0, 1, 2, 3].map((k): [string, string] => [`row:${k}`, `end:${k}`])
   } else {
     pos.set('node', { x: 24, y: 24, fill: 'fill-foreground' })
   }

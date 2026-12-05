@@ -310,9 +310,10 @@ test('chips insert a template with the cursor at the argument', async ({ page })
   await expect(ask(page)).toHaveValue('connect these: ')
   await expect(page.getByTestId('chip-hint')).toContainText('Paste your list')
 
-  await chips.getByRole('button', { name: 'Tag' }).click()
+  // Tagging starts from a file, not from the composer.
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), chips.getByRole('button', { name: 'Tag a file' }).click()])
+  expect(chooser.isMultiple()).toBe(false)
   await expect(ask(page)).toHaveValue('connect these: ')
-  await expect(page.getByTestId('chip-hint')).toContainText('later phase')
 })
 
 test('Ask about this fills the composer and sends the node id', async ({ page }) => {

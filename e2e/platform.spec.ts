@@ -15,7 +15,7 @@ test('the removed Market list lands in a new chat with the example already typed
 test('the removed Tagging page lands in a new chat with its hint', async ({ page }) => {
   await page.goto('/tagging')
   await expect(page).toHaveURL(/\/\?q=/)
-  await expect(ask(page)).toHaveValue('Tag against the taxonomies: attach a file, then ask me to tag its rows')
+  await expect(ask(page)).toHaveValue('Tag against the taxonomies: attach a file with the paperclip')
 })
 
 test('every removed screen keeps its old link working as a new chat', async ({ page }) => {
