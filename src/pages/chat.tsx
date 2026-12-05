@@ -166,6 +166,13 @@ function Answer({ turn, onPick, onSend, busy, last, artifactId }: { turn: Turn; 
       {artifactId && <SummaryCard id={artifactId} />}
       {r.results.length > 0 && <SuiteResults results={r.results} onPick={onPick} disabled={busy} />}
       {r.pending === 'choice' && <p className="text-xs text-muted-foreground">Choose one above, or type its number.</p>}
+      {last && !!r.clarify_options?.length && (
+        <div role="group" aria-label="Quick replies" className="flex flex-wrap gap-2">
+          {r.clarify_options.slice(0, 4).map((o) => (
+            <Button key={o} size="sm" variant="outline" onClick={() => onSend(o)} disabled={busy}>{o}</Button>
+          ))}
+        </div>
+      )}
       {last && r.pending === 'confirm' && (
         <div className="flex gap-2">
           <Button size="sm" variant="outline" onClick={() => onSend('yes')} disabled={busy}>Yes, start</Button>

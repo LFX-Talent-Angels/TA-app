@@ -229,3 +229,14 @@ test('a greeting is labelled as Talent Angels, never as graph data', async ({ pa
   await expect(log).toContainText('From Talent Angels')
   await expect(log).not.toContainText('From the graph')
 })
+
+test('a clarifying question offers quick replies that send', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('combobox', { name: /Ask a question/ }).fill('skills')
+  await page.keyboard.press('Enter')
+  const quick = page.getByRole('group', { name: 'Quick replies' })
+  await expect(quick.getByRole('button')).toHaveCount(4)
+  await quick.getByRole('button', { name: 'data analyst' }).click()
+  await expect(page.getByRole('log', { name: 'Conversation' })).toContainText('data analyst')
+  await expect(quick).toHaveCount(0)
+})
