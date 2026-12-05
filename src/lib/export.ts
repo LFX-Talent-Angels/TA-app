@@ -5,7 +5,7 @@ import type { DiscoverResponse, PathfindResponse, PathfindSuite, RoadmapResponse
 import type { Graph3DHandle } from '@/components/graph-3d'
 import { cssColor, toRgb } from './css-color'
 import type { Graph } from './graph'
-import { explainReasons, orderNote } from './reasons'
+import { explainReasons, orderNote, RULE, statedBy } from './reasons'
 import { statusLabel, suiteLabel } from './suites'
 
 // --- names and CSV -----------------------------------------------------------------------------
@@ -119,7 +119,7 @@ export function pathMarkdown(title: string, pf: PathfindResponse | null, rm: Roa
     if (s.steps.length) {
       out.push('### Learning order')
       for (const step of s.steps) {
-        const lines = step.items.map((i) => `- [ ] ${md(i.label)}${i.stated ? ' (stated prerequisite)' : ''}`)
+        const lines = step.items.map((i) => `- [ ] ${md(i.label)}${i.stated ? ` (${statedBy(s.suite)})` : ''}`)
         if (step.more > 0) lines.push(`- +${step.more} more not listed`)
         out.push(`#### ${md(step.title)}`, lines.join('\n'))
       }
@@ -183,7 +183,7 @@ export function walkMarkdown(title: string, res: SuccessorsResponse): string {
         // The links that put this skill here: towards the start when looking back, from it otherwise.
         const links = (s.edges ?? [])
           .filter((e) => (before ? e.from_id : e.to_id) === n.id)
-          .map((e) => `${md(nodes.find((x) => x.id === (before ? e.to_id : e.from_id))?.label ?? '')} (${e.kind === 'stated' ? 'stated by the taxonomy' : 'Talent Angels rule'})`)
+          .map((e) => `${md(nodes.find((x) => x.id === (before ? e.to_id : e.from_id))?.label ?? '')} (${e.kind === 'stated' ? statedBy(suite) : RULE})`)
         return `- [ ] ${mdLink(n.label, n.cite)}${links.length ? `: comes ${before ? 'before' : 'after'} ${links.join(', ')}` : ''}`
       })
       out.push(`### ${d} ${d === 1 ? 'step' : 'steps'} ${before ? 'before' : 'after'}`, lines.join('\n'))
@@ -282,6 +282,7 @@ export function flowSvg(flows: readonly SVGSVGElement[], cap: Caption): { svg: s
     el('text', { x, y, 'font-family': SANS, 'font-size': size, fill: soft, ...extra }, value)
   const notes = flows.map((f) => f.getAttribute('data-note') ?? '')
   const policy = flows.some((f) => f.querySelector('[data-wire="policy"]'))
+  const suites = [...new Set(flows.map((f) => f.getAttribute('data-suite') ?? ''))]
   const width = Math.ceil(Math.max(420, cap.title.length * 9, cap.meta.length * 6.5, ...notes.map((n) => n.length * 6.5), ...flows.map((f) => Number(f.getAttribute('width'))))) + 2 * MARGIN
   const root = el('svg', { xmlns: NS })
   const paper = el('rect', { width, fill: cssColor('--background') })
@@ -305,8 +306,8 @@ export function flowSvg(flows: readonly SVGSVGElement[], cap: Caption): { svg: s
     root.append(el('path', { d: `M${MARGIN} ${y + 4}h32`, stroke: soft, 'stroke-width': 1.5, ...(dashed && { 'stroke-dasharray': '4 4' }) }), text(MARGIN + 42, y + 8, label))
     y += 18
   }
-  key('Stated by the taxonomy', false)
-  if (policy) key('Talent Angels rule, not stated by the taxonomy', true)
+  key(statedBy(suites.length === 1 ? suites[0] : undefined), false)
+  if (policy) key(RULE, true)
   y += 10
   root.append(
     el('path', { d: `M0 ${y}h${width}`, stroke: cssColor('--border') }),

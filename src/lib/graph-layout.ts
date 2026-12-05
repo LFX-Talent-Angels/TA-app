@@ -1,3 +1,4 @@
+import { RULE, statedBy } from './reasons'
 // The pure half of the 3D graph: rings, sizes, pinning, connections and label choice.
 // No three.js here, so it is unit-tested directly and stays out of the lazy chunk.
 import type { GEdge, GNode, Graph } from './graph'
@@ -90,15 +91,15 @@ export const kindName = (kind: string) => kind.replace(/(?<=[a-z]|[A-Z]{2})[A-Z]
 
 export const linkCount = (n: number) => `${n} ${n === 1 ? 'link' : 'links'}`
 
-function relationName(e: GEdge, out: boolean): string {
+function relationName(e: GEdge, out: boolean, suite?: string): string {
   const name =
     e.label === 'needed_by' ? (out ? 'Needed by' : 'Needs')
     : e.label === 'parent' ? (out ? 'Broader' : 'Narrower')
     : e.label === 'related' ? 'Related'
     : e.label === 'stated' || e.label === 'policy' ? (out ? 'Leads to' : 'Comes from')
     : `${e.label.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase())}${out ? '' : ' (incoming)'}`
-  if (e.label === 'policy') return `${name}, Talent Angels rule`
-  if (e.label === 'stated') return `${name}, stated by the taxonomy`
+  if (e.label === 'policy') return `${name}, ${RULE}`
+  if (e.label === 'stated') return `${name}, ${statedBy(suite)}`
   return e.strength ? `${name}, ${e.strength}` : name
 }
 
@@ -111,7 +112,7 @@ export function connections(graph: Graph, id: string): { heading: string; nodes:
     const out = e.source === id
     const other = byId.get(out ? e.target : e.source)
     if (!other) continue
-    const heading = relationName(e, out)
+    const heading = relationName(e, out, byId.get(id)?.suite)
     groups.set(heading, [...(groups.get(heading) ?? []), other])
   }
   // Essential links first, then by size.
