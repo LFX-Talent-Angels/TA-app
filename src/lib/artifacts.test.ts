@@ -362,6 +362,18 @@ describe('artifacts store', () => {
     expect(artifacts.getSnapshot().open.map((x) => x.id)).toEqual([a.id])
   })
 
+  it('forgetProfile removes what the browser saved for that profile only', async () => {
+    const { artifacts } = await freshArtifacts()
+    artifacts.hydrate()
+    artifacts.bindSession('sess-mine')
+    artifacts.addFromTurn(1, mapResp)
+    artifacts.forgetProfile('someone-else')
+    expect(localStorage.getItem('ta.artifacts.v1')).toContain('sess-mine')
+    artifacts.forgetProfile('shared') // the key used when no profile is chosen
+    expect(localStorage.getItem('ta.artifacts.v1')).not.toContain('sess-mine')
+    expect(artifacts.getSnapshot().open).toEqual([])
+  })
+
   it('reset clears the current (unsaved) chat without touching other sessions\' persisted artifacts', async () => {
     const { artifacts } = await freshArtifacts()
     artifacts.hydrate()

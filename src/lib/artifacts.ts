@@ -486,6 +486,20 @@ export const artifacts = {
     if (session === sessionId) setState(EMPTY_STATE)
   },
 
+  /** Deletes everything this browser saved for a profile, for "Erase everything". */
+  forgetProfile(profileId: string): void {
+    ensureHydrated()
+    const rest = { ...root }
+    delete rest[profileId]
+    root = rest
+    saveRoot(root)
+    if (profileKey() !== profileId) return
+    // Not setState: that would write the profile's entry straight back.
+    state = EMPTY_STATE
+    rebuildSnapshot()
+    listeners.forEach((l) => l())
+  },
+
   /** Appends a client-fetched "Expand" batch (map/successors) to an open artifact. */
   addExpansion(id: string, batch: Record<string, unknown>): void {
     const cur = state.byId[id]

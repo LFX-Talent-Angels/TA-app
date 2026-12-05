@@ -6,11 +6,14 @@ import { useProfiles } from '@/components/profile-gate'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { useWorkspace } from '@/components/workspace'
 import { useAsync } from '@/hooks/use-async'
+import { artifacts } from '@/lib/artifacts'
 import { threadTitle } from '@/lib/suites'
 
 export function MemoryPage() {
   const { mode, current, refresh } = useProfiles()
+  const { refreshThreads } = useWorkspace()
   const me = useAsync(() => api.me(), `me|${current?.id}`)
   const threads = useAsync(() => api.sessions(), `sessions|${current?.id}`)
   const [gone, setGone] = useState<Set<string>>(new Set())
@@ -41,6 +44,8 @@ export function MemoryPage() {
     setError(null)
     try {
       await api.eraseSession(id)
+      artifacts.forgetSession(id)
+      refreshThreads()
       setGone((g) => new Set(g).add(id))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not delete that conversation.')
@@ -51,6 +56,7 @@ export function MemoryPage() {
     if (!current) return
     try {
       await api.deleteProfile(current.id, typed)
+      artifacts.forgetProfile(current.id)
       setErasing(false)
       setProfile(null)
       refresh()

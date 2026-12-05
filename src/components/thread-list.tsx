@@ -73,7 +73,7 @@ export function ThreadList({ current, filter, refresh, onOpen }: Props) {
                     aria-label={`Delete conversation: ${threadTitle(t.title)}`}
                     onClick={() => setConfirm(t.id)}
                     onBlur={() => setConfirm((c) => (c === t.id ? null : c))}
-                    className="rounded p-1 text-muted-foreground opacity-0 hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 max-xl:hidden"
+                    className={cn('rounded p-1 text-muted-foreground hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 max-xl:hidden', t.id !== current && 'opacity-0')}
                   >
                     <Trash2 className="size-3.5" aria-hidden />
                   </button>
