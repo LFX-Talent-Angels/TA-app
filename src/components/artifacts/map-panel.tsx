@@ -90,13 +90,14 @@ export function MapPanel({ artifact }: { artifact: Artifact }) {
   const start = map.nodes.find((n) => n.id === map.query)?.label ?? map.query
   // A re-run is a new map: it assembles again.
   const run = `${artifact.turnId}|${map.query}|${map.depth}|${map.breadth}|${map.nodes.length}`
-  const searched = Object.entries(map.suites).filter(([, x]) => x.status !== 'not_searched').map(([k]) => suiteLabel(k)).join(', ')
+  // Only the taxonomies that put a node on screen; the searched ones are listed under the graph.
+  const from = [...new Set(graph.nodes.map((n) => n.suite))].map(suiteLabel).join(', ')
 
   const head = (
     <>
       <h2 className="font-serif text-[21px] font-semibold leading-tight">{start}</h2>
       <p data-testid="graph-counts" className="text-[13px] text-muted-foreground">
-        {graph.nodes.length} nodes, {graph.edges.length} links{searched ? ` from ${searched}` : ''}, {map.depth} {map.depth === 1 ? 'step' : 'steps'} out.
+        {graph.nodes.length} nodes, {graph.edges.length} links{from ? ` from ${from}` : ''}, {map.depth} {map.depth === 1 ? 'step' : 'steps'} out.
         {map.nodes.some((n) => n.on_route) ? ' The route is highlighted and its stops are numbered.' : ''}{' '}
         <Popover open={scopeOpen} onOpenChange={setScopeOpen}>
           <PopoverTrigger ref={scopeRef} className="rounded px-1 text-foreground hover:bg-muted aria-expanded:bg-muted">Scope</PopoverTrigger>
