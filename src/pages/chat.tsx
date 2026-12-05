@@ -7,6 +7,7 @@ import { useSettings } from '@/api/settings'
 import type { ChatResponse, CommandInfo } from '@/api/types'
 import { SummaryCard } from '@/components/artifacts/summary-card'
 import { AttachButton } from '@/components/attach-button'
+import { AttachmentChip, type Attachment } from '@/components/attachment-chip'
 import type { Candidate } from '@/components/disambiguation-picker'
 import { CanvasScope } from '@/components/node-link'
 import { ModelDialog } from '@/components/model-settings'
@@ -18,9 +19,8 @@ import { useWorkspace } from '@/components/workspace'
 import { useHealth } from '@/hooks/use-health'
 import { artifacts, fromTurn, useArtifacts } from '@/lib/artifacts'
 import { answerMarkdown } from '@/lib/export'
-import { MAX_ITEMS } from '@/lib/market'
 import { suiteLabel, tidyLists } from '@/lib/suites'
-import { listFile, listItems, MAX_FILE_BYTES, readText, type TagContext } from '@/lib/tagging'
+import { attachInstruction, listFile, listItems, MAX_FILE_BYTES, readText, type AttachAction, type TagContext } from '@/lib/tagging'
 import { cn } from '@/lib/utils'
 
 interface Turn {
@@ -34,11 +34,9 @@ interface Turn {
   error?: string
   /** The artifact this turn opened or updated, if any. */
   artifactId?: string
-  /** The three below are for an attached file, which sends nothing to chat. */
+  /** The two below are for an attached file, which sends nothing to chat. */
   note?: string
   problem?: string
-  /** A list: what can be done with it. `file` is what tagging would upload. */
-  offer?: { file: File; items: string[] }
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.')
@@ -58,7 +56,7 @@ const CHIPS: { label: string; text: string | null; caret?: number; hint?: string
   { label: 'Path', text: 'path from  to ', caret: 'path from '.length },
   { label: 'What comes next', text: '/successors ' },
   { label: 'What comes before', text: '/predecessors ' },
-  { label: 'Market list', text: 'connect these: ', hint: 'Paste your list, separated by commas, or attach a .txt or one-column .csv.' },
+  { label: 'Market list', text: 'connect these: ', hint: 'Paste your list, separated by commas, or attach a .txt, .csv, .xlsx or .json list.' },
   { label: 'Tag a file', text: null },
 ]
 
@@ -226,7 +224,8 @@ function ChatView({ sessionId, initialDraft, deepLink }: { sessionId: string | n
   const busy = !!running
   const { health } = useHealth()
   const { mock } = useSettings()
-  const canAttach = mock || !!health?.jobs_enabled
+  const canTag = mock || !!health?.jobs_enabled
+  const [attachment, setAttachment] = useState<Attachment | null>(null)
 
   // A deep link (?a=<artifactId>) opens that tab once the conversation it belongs to is on
   // screen. Runs at most once per sessionId; unknown ids are ignored.
@@ -293,6 +292,7 @@ function ChatView({ sessionId, initialDraft, deepLink }: { sessionId: string | n
     setDraft('')
     setContextPill(null)
     setChipHint(null)
+    setAttachment(null)
   }, [newChatVersion])
 
   // The slash-command list, fetched the first time a line starts with "/".
@@ -367,46 +367,49 @@ function ChatView({ sessionId, initialDraft, deepLink }: { sessionId: string | n
       context.startError = message(e) // the upload is kept: the tab offers to start again
     }
     const a = artifacts.openTag(up.id, up.filename, context)
-    patch(turn, { status: 'done', offer: undefined, artifactId: a.id, note: [`${up.rows} rows. The table is in the canvas.`, ...up.warnings].join(' ') })
+    patch(turn, { status: 'done', artifactId: a.id, note: [`${up.rows} rows. The table is in the canvas.`, ...up.warnings].join(' ') })
     openCanvas({ focus: false })
     refreshThreads()
   }
 
+  /** Picking a file only reads it: the user says what happens next. */
   async function attach(file: File) {
-    const id = nextId.current++
-    setTurns((cur) => [...cur, { id, question: '', shown: `Attached ${file.name}`, status: 'pending' }])
+    setAttachment({ file })
+    const only = (a: Attachment) => setAttachment((cur) => (cur?.file === file ? a : cur))
     try {
       if (file.size > MAX_FILE_BYTES) throw new Error('The file is larger than 10 MB.')
-      if (/\.(txt|csv)$/i.test(file.name)) {
-        const text = await readText(file)
-        const items = listItems(file.name, text)
-        if (items) {
-          if (!items.length) throw new Error('There is nothing in this file.')
-          const note = `A list of ${items.length} ${items.length === 1 ? 'line' : 'lines'}. What should happen with it?`
-          return patch(id, { status: 'done', note, offer: { file: listFile(file, text, items), items } })
-        }
-      }
-      await tag(id, file)
+      only({ file, info: await api.parseAttachment(file) })
     } catch (e) {
-      patch(id, { status: 'error', error: message(e) })
+      // A list too long to map can still be tagged.
+      const lines = /\.(txt|csv)$/i.test(file.name) ? listItems(file.name, await readText(file)) : null
+      only({ file, error: message(e), tagOnly: lines?.length ? lines.map((item) => ({ item })) : undefined })
     }
   }
 
-  /** One of the two buttons under a list. A failure leaves them there to try again. */
-  async function fromList(turn: Turn, what: 'map' | 'tag') {
-    const { file, items } = turn.offer!
-    patch(turn.id, { status: 'pending', problem: undefined })
+  /** One instruction about the attached file. A refusal puts the file back to try again. */
+  async function run(what: AttachAction, shown: string) {
+    const held = attachment!
+    const { file, info } = held
+    const items = info?.items ?? held.tagOnly ?? []
+    const id = nextId.current++
+    setAttachment(null)
+    setTurns((cur) => [...cur, { id, question: '', shown: `${shown} (${file.name})`, status: 'pending' }])
     try {
-      if (what === 'tag') return await tag(turn.id, file)
+      if (what === 'tag') {
+        // A table goes up as it is; a list becomes a one-column table the tagger can read.
+        const upload = info?.kind === 'table' ? file : listFile(file, /\.(txt|csv)$/i.test(file.name) ? await readText(file) : '', items.map((i) => i.item))
+        return await tag(id, upload)
+      }
       const from = activeSession.current
-      const output = await api.discover({ items: items.map((item) => ({ item })) })
+      const output = await api.discover({ items })
       if (activeSession.current !== from) return
       await ensureSession()
       const a = artifacts.addList(output as unknown as Record<string, unknown>)
-      patch(turn.id, { status: 'done', artifactId: a.id })
+      patch(id, { status: 'done', artifactId: a.id, note: what === 'assumptions' ? 'Your assumptions are checked in the canvas.' : `${items.length} items mapped. The result is in the canvas.` })
       openCanvas({ focus: false })
     } catch (e) {
-      patch(turn.id, { status: 'done', problem: message(e) })
+      patch(id, { status: 'done', problem: message(e) })
+      setAttachment((cur) => cur ?? { ...held, error: message(e) })
     }
   }
 
@@ -449,9 +452,20 @@ function ChatView({ sessionId, initialDraft, deepLink }: { sessionId: string | n
     e.preventDefault()
     const q = draft.trim()
     if (!q || busy) return
+    const ready = attachment?.info || attachment?.tagOnly
+    const wanted = ready ? attachInstruction(q) : null
+    if (wanted && wanted !== 'tag' && attachment?.info?.kind !== 'list') {
+      setAttachment({ ...attachment!, error: 'This file is a table for tagging, not a list to map.' })
+      return
+    }
+    if (wanted === 'tag' && !canTag) {
+      setAttachment({ ...attachment!, error: 'Tagging is off on this server (TA_JOBS_ENABLED=1).' })
+      return
+    }
     setDraft('')
     setContextPill(null)
     setChipHint(null)
+    if (wanted) return void run(wanted, q)
     // /v1/chat has no context field; it reads a node id as an exact hit, so send that.
     void send(contextPill && q === `tell me about ${contextPill.label}` ? contextPill.nodeId : q, q)
   }
@@ -515,7 +529,7 @@ function ChatView({ sessionId, initialDraft, deepLink }: { sessionId: string | n
                 )}
               </div>
             )}
-            {t.status === 'done' && !t.response && <Attached turn={t} busy={busy} onMap={() => void fromList(t, 'map')} onTag={() => void fromList(t, 'tag')} />}
+            {t.status === 'done' && !t.response && <Attached turn={t} />}
             {t.status === 'done' && (
               <Answer
                 turn={t}
@@ -550,8 +564,8 @@ function ChatView({ sessionId, initialDraft, deepLink }: { sessionId: string | n
                       setChipHint(c.hint ?? null)
                       return prefill(c.text, c.caret)
                     }
-                    setChipHint(canAttach ? null : 'Tagging is off on this server. The operator can turn it on with TA_JOBS_ENABLED=1.')
-                    if (canAttach && !busy) fileRef.current?.click()
+                    setChipHint(canTag ? null : 'Tagging is off on this server. The operator can turn it on with TA_JOBS_ENABLED=1.')
+                    if (canTag && !busy) fileRef.current?.click()
                   }}
                 >
                   {c.label}
@@ -567,6 +581,15 @@ function ChatView({ sessionId, initialDraft, deepLink }: { sessionId: string | n
                 <X className="size-3" aria-hidden />
               </button>
             </div>
+          )}
+          {attachment && (
+            <AttachmentChip
+              attachment={attachment}
+              canTag={canTag}
+              busy={busy}
+              onRun={(what) => void run(what, what === 'map' ? 'Map how these connect' : what === 'tag' ? 'Tag against taxonomies' : 'Check our assumptions')}
+              onRemove={() => setAttachment(null)}
+            />
           )}
           <div className="relative flex items-center gap-1.5 rounded-[10px] border bg-card p-1.5 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-ring">
             {popupOpen && (
@@ -586,7 +609,7 @@ function ChatView({ sessionId, initialDraft, deepLink }: { sessionId: string | n
                 ))}
               </ul>
             )}
-            {canAttach && <AttachButton inputRef={fileRef} onPick={(f) => void attach(f)} disabled={busy} />}
+            <AttachButton inputRef={fileRef} onPick={(f) => void attach(f)} disabled={busy} />
             <label htmlFor="ask" className="sr-only">Ask a question, or type / for commands</label>
             <Input
               id="ask"
@@ -629,19 +652,11 @@ function ChatView({ sessionId, initialDraft, deepLink }: { sessionId: string | n
   )
 }
 
-/** What came of an attached file: a line about it, what to do with a list, and its tab. */
-function Attached({ turn, onMap, onTag, busy }: { turn: Turn; onMap: () => void; onTag: () => void; busy: boolean }) {
-  const long = (turn.offer?.items.length ?? 0) > MAX_ITEMS
+/** What came of an attached file: a line about it and its tab. */
+function Attached({ turn }: { turn: Turn }) {
   return (
     <div className="space-y-2 pl-6.5">
       {turn.note && <p className="text-sm">{turn.note}</p>}
-      {turn.offer && (
-        <div className="-ml-2.5 flex flex-wrap items-center gap-1">
-          <Button size="sm" variant="ghost" className="text-primary" disabled={busy || long} onClick={onMap}>Map how these connect</Button>
-          <Button size="sm" variant="ghost" className="text-primary" disabled={busy} onClick={onTag}>Tag against taxonomies</Button>
-          {long && <span className="pl-2.5 text-xs text-muted-foreground">Mapping takes up to {MAX_ITEMS} lines.</span>}
-        </div>
-      )}
       {turn.problem && <p role="alert" className="border-l-2 border-destructive pl-3 text-sm">{turn.problem}</p>}
       {turn.artifactId && <SummaryCard id={turn.artifactId} />}
     </div>

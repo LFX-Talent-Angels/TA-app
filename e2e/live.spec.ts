@@ -175,6 +175,7 @@ test('tag the sample curriculum: decide, save, and open the tagged copy', async 
   await page.goto('/')
   await expect(page.getByRole('button', { name: 'Attach a file' })).toBeVisible()
   await page.getByTestId('attach-input').setInputFiles(SAMPLE)
+  await page.getByTestId('attachment').getByRole('button', { name: 'Tag against taxonomies' }).click()
   await expect(tabs(page).filter({ hasText: /^Tagging: sample-curriculum\.xlsx$/ })).toHaveAttribute('aria-selected', 'true', { timeout: 60_000 })
   await expect(canvas(page).getByTestId('tag-meta')).toContainText('8 rows tagged against', { timeout: 150_000 })
   await shot(page, 'tag-table')

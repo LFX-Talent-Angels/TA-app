@@ -3,7 +3,7 @@ import { ApiError } from './errors'
 import { getProfile } from './profile'
 import { API_URL, getSettings, updateSettings } from './settings'
 import type {
-  ChatRequest, ChatResponse, CommandInfo, Me, Profile, SessionInfo, DiscoverRequest, DiscoverResponse, HealthResponse, LlmSettings, LlmSettingsIn, JobState, Manifest, MapRequest, MapResponse,
+  AttachmentInfo, ChatRequest, ChatResponse, CommandInfo, Me, Profile, SessionInfo, DiscoverRequest, DiscoverResponse, HealthResponse, LlmSettings, LlmSettingsIn, JobState, Manifest, MapRequest, MapResponse,
   PathfindRequest, PathfindResponse, QueryRequest, QueryResponse, RoadmapRequest, RoadmapResponse, RunRequest,
   SessionCreated, SessionErased, SessionHistory, SuccessorsRequest, SuccessorsResponse, TagRequest,
   TagDecision, TagDecisionResult, TagFileKind, TagFiles, TagRows, TagUpload,
@@ -88,6 +88,9 @@ export const api = {
   roadmap: (b: RoadmapRequest, signal?: AbortSignal) => post<RoadmapResponse>('/v1/capabilities/roadmap', b, signal),
   successors: (b: SuccessorsRequest, signal?: AbortSignal) => post<SuccessorsResponse>('/v1/capabilities/successors', b, signal),
   discover: (b: DiscoverRequest, signal?: AbortSignal) => post<DiscoverResponse>('/v1/capabilities/discover', b, signal),
+
+  // what an attached file is; the file is read and not kept
+  parseAttachment: (file: File) => call<AttachmentInfo>('POST', `/v1/capabilities/discover/parse?filename=${enc(file.name)}`, file, undefined, { noFallback: true }),
 
   // jobs (starting needs TA_JOBS_ENABLED=1 on the server)
   startJob: (b: RunRequest<TagRequest> | RunRequest) => post<JobState>('/v1/jobs', b),

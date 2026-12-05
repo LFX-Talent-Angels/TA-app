@@ -232,3 +232,19 @@ export function listFile(file: File, text: string, items: readonly string[]): Fi
   const body = items.map((i) => `"${i.replaceAll('"', '""')}"`).join('\r\n')
   return new File([`﻿Description\r\n${body}\r\n`], `${file.name.replace(/\.[^.]*$/, '')}.csv`, { type: 'text/csv' })
 }
+
+export type AttachAction = 'map' | 'assumptions' | 'tag'
+
+// Only an instruction about the attached file: "map Python" is still a chat question.
+const THE_FILE = String.raw`(?:\s+(?:this|these|them|it|the\s+(?:file|list|attachment)|my\s+(?:file|list)|our\s+list|how\s+(?:these|they)\s+connect|against\s+(?:the\s+)?taxonomies))*`
+const PLEASE = String.raw`^\s*(?:please\s+)?`
+const INSTRUCTIONS: [AttachAction, RegExp][] = [
+  ['assumptions', new RegExp(`${PLEASE}(?:check|test)\\s+(?:our|my|the|these)\\s+assumptions\\s*[.!]?\\s*$`, 'i')],
+  ['map', new RegExp(`${PLEASE}(?:map|connect)${THE_FILE}\\s*[.!]?\\s*$`, 'i')],
+  ['tag', new RegExp(`${PLEASE}tag${THE_FILE}\\s*[.!]?\\s*$`, 'i')],
+]
+
+/** The typed words that run an attached file, or null when they are an ordinary message. */
+export function attachInstruction(text: string): AttachAction | null {
+  return INSTRUCTIONS.find(([, re]) => re.test(text))?.[0] ?? null
+}

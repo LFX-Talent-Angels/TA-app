@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/api/errors'
 import type { TagDecisionResult, TagRow } from '@/api/types'
 import fixture from '@/fixtures/tag-rows.json'
-import { cellKey, editFor, EMPTY_STAGING, listFile, listItems, matches, runSave, stagingReducer, tableRows, type Edit, type Staging, type StagingAction } from './tagging'
+import { attachInstruction, cellKey, editFor, EMPTY_STAGING, listFile, listItems, matches, runSave, stagingReducer, tableRows, type Edit, type Staging, type StagingAction } from './tagging'
 
 const rows = fixture.rows as unknown as TagRow[]
 const SQL = rows[0]
@@ -112,5 +112,21 @@ describe('attached lists', () => {
     const made = listFile(new File([''], 'skills.txt'), 'SQL\n', ['SQL', 'say "hi"'])
     expect(made.name).toBe('skills.csv')
     expect(await made.text()).toBe('Description\r\n"SQL"\r\n"say ""hi"""\r\n')
+  })
+})
+
+describe('attachInstruction', () => {
+  it('reads an instruction about the attached file', () => {
+    expect(attachInstruction('map these')).toBe('map')
+    expect(attachInstruction('Map how these connect')).toBe('map')
+    expect(attachInstruction('please connect the list.')).toBe('map')
+    expect(attachInstruction('tag these')).toBe('tag')
+    expect(attachInstruction('tag the file against the taxonomies')).toBe('tag')
+    expect(attachInstruction('check our assumptions')).toBe('assumptions')
+  })
+  it('leaves ordinary messages to the chat', () => {
+    for (const text of ['map Python', '/map', 'what is a chef', 'tag me later please', 'connect these: SQL, Python']) {
+      expect(attachInstruction(text)).toBeNull()
+    }
   })
 })

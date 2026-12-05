@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 const shots = process.env.SHOTS_DIR
 
+const ask = (page: Page) => page.getByRole('combobox', { name: /Ask a question/ })
 const canvas = (page: Page) => page.getByTestId('canvas')
 const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
 const bar = (page: Page) => canvas(page).getByTestId('unsaved-bar')
@@ -11,6 +12,14 @@ const cell = (page: Page, suite: string, row: number) => canvas(page).getByRole(
 async function attach(page: Page, name: string, text = 'sample bytes') {
   await expect(page.getByRole('button', { name: 'Attach a file' })).toBeEnabled()
   await page.getByTestId('attach-input').setInputFiles({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(text) })
+}
+
+const chip = (page: Page) => page.getByTestId('attachment')
+
+/** A table: attach it, then say to tag it. */
+async function attachAndTag(page: Page, name: string, text?: string) {
+  await attach(page, name, text)
+  await chip(page).getByRole('button', { name: 'Tag against taxonomies' }).click()
 }
 
 /** Light and dark, wide and narrow. `again` re-opens what a resize or a theme change closes. */
@@ -34,7 +43,7 @@ test.use({ viewport: { width: 1440, height: 900 } })
 
 test('attach a workbook, decide three tags, save, and take the files', async ({ page }) => {
   await page.goto('/')
-  await attach(page, 'curriculum.xlsx')
+  await attachAndTag(page, 'curriculum.xlsx')
 
   await expect(canvas(page).getByRole('tab', { name: 'Tagging: curriculum.xlsx' })).toHaveAttribute('aria-selected', 'true')
   await expect(canvas(page).getByRole('progressbar')).toBeVisible()
@@ -116,7 +125,7 @@ test('attach a workbook, decide three tags, save, and take the files', async ({ 
 
 test('filters narrow the rows, and accept all shown asks with a count', async ({ page }) => {
   await page.goto('/')
-  await attach(page, 'curriculum.xlsx')
+  await attachAndTag(page, 'curriculum.xlsx')
   await expect(canvas(page).getByTestId('tag-meta')).toContainText('rows tagged', { timeout: 15_000 })
   await canvas(page).getByRole('group', { name: 'Taxonomy' }).getByRole('button', { name: 'ESCO' }).click()
   await expect(canvas(page).getByRole('columnheader', { name: 'O*NET tag' })).toHaveCount(0)
@@ -131,26 +140,51 @@ test('filters narrow the rows, and accept all shown asks with a count', async ({
   await expect(canvas(page)).toContainText('No rows match.')
 })
 
+test('an attached file waits for an instruction', async ({ page }) => {
+  await page.goto('/')
+  await attach(page, 'curriculum.xlsx')
+  await expect(chip(page)).toContainText('table · 8 rows')
+  await expect(chip(page).getByRole('button', { name: 'Map how these connect' })).toHaveCount(0)
+  await expect(canvas(page).getByRole('tab')).toHaveCount(0)
+  await ask(page).fill('map these')
+  await ask(page).press('Enter')
+  await expect(chip(page).getByRole('alert')).toContainText('table for tagging')
+  await chip(page).getByRole('button', { name: 'Remove attachment' }).click()
+  await expect(chip(page)).toHaveCount(0)
+  await expect(log(page).getByText('curriculum.xlsx')).toHaveCount(0)
+})
+
 test('a .txt list can be mapped, and a refused file says why', async ({ page }) => {
   await page.goto('/')
   await attach(page, 'skills.txt', 'SQL\nPython\nstatistics\n')
-  await expect(log(page)).toContainText('A list of 3 lines.')
-  await expect(log(page).getByRole('button', { name: 'Tag against taxonomies' })).toBeVisible()
+  await expect(chip(page)).toContainText('list · 3 items')
+  await expect(chip(page).getByRole('button', { name: 'Tag against taxonomies' })).toBeVisible()
+  await expect(chip(page).getByRole('button', { name: 'Check our assumptions' })).toHaveCount(0)
   if (shots) await page.screenshot({ path: `${shots}/tag-list-offer.png` })
-  await log(page).getByRole('button', { name: 'Map how these connect' }).click()
+  await ask(page).fill('map these')
+  await ask(page).press('Enter')
   await expect(canvas(page).getByRole('tab', { name: /^Market list/ })).toHaveAttribute('aria-selected', 'true')
   await expect(canvas(page).getByTestId('graph-counts')).toBeVisible()
+  await expect(chip(page)).toHaveCount(0)
   await page.reload()
   await expect(canvas(page).getByRole('tab', { name: /^Market list/ })).toBeVisible()
 
   await attach(page, 'notes.docx')
-  await expect(log(page).getByRole('alert')).toHaveText('Upload an .xlsx, .csv or .json file.')
+  await expect(chip(page).getByRole('alert')).toHaveText('Upload a .txt, .csv, .xlsx or .json file.')
+})
+
+test('a two-column list with related_to offers to check the assumptions', async ({ page }) => {
+  await page.goto('/')
+  await attach(page, 'needs.csv', 'item,related_to\ndata analyst,SQL\nSQL,\n')
+  await expect(chip(page)).toContainText('with your assumptions')
+  await chip(page).getByRole('button', { name: 'Check our assumptions' }).click()
+  await expect(canvas(page).getByRole('tab', { name: /^Market list/ })).toBeVisible()
 })
 
 test('a list can be tagged instead', async ({ page }) => {
   await page.goto('/')
   await attach(page, 'skills.txt', 'SQL\nPython\n')
-  await log(page).getByRole('button', { name: 'Tag against taxonomies' }).click()
+  await chip(page).getByRole('button', { name: 'Tag against taxonomies' }).click()
   await expect(canvas(page).getByRole('tab', { name: 'Tagging: skills.csv' })).toBeVisible()
   await expect(log(page).getByTestId('artifact-card')).toHaveAttribute('data-kind', 'tag')
 

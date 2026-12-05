@@ -698,3 +698,14 @@ export interface GraphEdge {
   /** Successors edges only, e.g. "esco:essential-for". */
   reason?: string
 }
+
+/** What POST /v1/capabilities/discover/parse says an attached file is. */
+export interface AttachmentInfo {
+  filename: string
+  /** `list`: roles, tasks and skills to map. `table`: rows for tagging. */
+  kind: 'list' | 'table'
+  rows: number
+  has_related_to: boolean
+  items: DiscoverItem[]
+  notes: string[]
+}
