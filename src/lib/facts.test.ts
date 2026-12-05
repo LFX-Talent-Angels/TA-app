@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { formatFacts } from './facts'
-import { suiteLabel, warningLabel } from './suites'
+import { suiteLabel, threadTitle, tidyLists, warningLabel, warningLabels } from './suites'
 
 describe('formatFacts', () => {
   const bls = {
@@ -28,5 +28,21 @@ describe('labels', () => {
     expect(suiteLabel('onet')).toBe('O*NET')
     expect(warningLabel('ambiguous')).toBe('Several matches')
     expect(warningLabel('via_esco:chef')).toBe('Found via ESCO: chef')
+    expect(warningLabels(['ranked:route-rank-v1', 'route_scores:0.6', 'learning_order:[]', 'pathfind_side:start', 'not_found'])).toEqual(['No match'])
+  })
+})
+
+describe('threadTitle', () => {
+  it('reads a command like its tab title and leaves plain questions alone', () => {
+    expect(threadTitle('/map use object-oriented programming --depth 2')).toBe('Map: use object-oriented programming')
+    expect(threadTitle('/predecessors SQL')).toBe('What comes before: SQL')
+    expect(threadTitle('compare web developer and software developer')).toBe('compare web developer and software developer')
+    expect(threadTitle('/nope x')).toBe('/nope x')
+  })
+})
+
+describe('tidyLists', () => {
+  it('drops a bullet in front of a number', () => {
+    expect(tidyLists('- 1. Foundations\n- 2. Core\n- plain\n- 2026 was a year')).toBe('1. Foundations\n2. Core\n- plain\n- 2026 was a year')
   })
 })

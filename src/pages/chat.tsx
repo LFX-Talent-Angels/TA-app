@@ -19,7 +19,7 @@ import { useHealth } from '@/hooks/use-health'
 import { artifacts, fromTurn, useArtifacts } from '@/lib/artifacts'
 import { answerMarkdown } from '@/lib/export'
 import { MAX_ITEMS } from '@/lib/market'
-import { suiteLabel } from '@/lib/suites'
+import { suiteLabel, tidyLists } from '@/lib/suites'
 import { listFile, listItems, MAX_FILE_BYTES, readText, type TagContext } from '@/lib/tagging'
 import { cn } from '@/lib/utils'
 
@@ -134,7 +134,7 @@ function SourceMark({ model }: { model: boolean }) {
 function Markdown({ text, reading }: { text: string; reading: boolean }) {
   return (
     <div className={cn('max-w-[68ch] space-y-2 text-pretty [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_p]:whitespace-pre-line [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5', reading ? 'font-serif text-base leading-[1.55]' : 'text-sm leading-relaxed')}>
-      <ReactMarkdown components={{ a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer" className="text-primary underline underline-offset-2">{children}</a> }}>{text}</ReactMarkdown>
+      <ReactMarkdown components={{ a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer" className="text-primary underline underline-offset-2">{children}</a> }}>{tidyLists(text)}</ReactMarkdown>
     </div>
   )
 }

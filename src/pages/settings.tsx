@@ -1,7 +1,6 @@
 import { RefreshCw } from 'lucide-react'
 import { API_URL, updateSettings, useSettings } from '@/api/settings'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Switch } from '@/components/ui/switch'
 import { ModelSettings } from '@/components/model-settings'
 import { useProfiles } from '@/components/profile-gate'
@@ -19,6 +18,22 @@ function ToggleRow({ id, label, hint, checked, onChange }: { id: string; label: 
   )
 }
 
+/** A settings section: a hairline, a serif heading, no box. */
+function Section({ title, about, action, children }: { title: string; about: React.ReactNode; action?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="space-y-3 border-t pt-5">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h2 className="font-serif text-[21px] font-semibold">{title}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">{about}</p>
+        </div>
+        {action}
+      </div>
+      {children}
+    </section>
+  )
+}
+
 export function Settings() {
   const { health, error, loading, refresh } = useHealth()
   const { mock, fallback, usingFallback } = useSettings()
@@ -27,65 +42,50 @@ export function Settings() {
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="text-3xl font-semibold">Settings</h1>
+        <h1 className="font-serif text-[28px] font-semibold">Settings</h1>
         <p className="mt-2 text-muted-foreground">Connection status and how this app reaches the Talent Angels API.</p>
       </header>
 
-      <Card>
-        <CardHeader className="flex-row items-start justify-between gap-4">
-          <div>
-            <CardTitle className="text-[17px]">Connection</CardTitle>
-            <CardDescription>Reported by the API at {mock ? 'sample data' : API_URL}/v1/health. Taxonomy status shows once, as the dot in the header.</CardDescription>
-          </div>
-          <Button variant="outline" size="sm" onClick={refresh} disabled={loading}>
+      <Section
+        title="Connection"
+        about={<>Reported by the API at {mock ? 'sample data' : API_URL}/v1/health. Taxonomy status shows once, as the dot in the header.</>}
+        action={
+          <Button variant="ghost" size="sm" onClick={refresh} disabled={loading}>
             <RefreshCw className={loading ? 'animate-spin' : undefined} aria-hidden /> Check again
           </Button>
-        </CardHeader>
-        <CardContent>
-          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          {health && (
-            <dl className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <dt className="text-sm font-medium">Model</dt>
-                <dd className="mt-2 text-sm" data-testid="model-health">
-                  {health.llm_provider === 'none' ? 'No model configured.' : `${health.llm_provider} / ${health.llm_model}`}
-                  {health.llm_error && <span className="block text-destructive">{health.llm_error}</span>}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-sm font-medium">Graph</dt>
-                <dd className="mt-2 text-sm" data-testid="graph-health">{health.neo4j_reachable ? 'Connected' : 'Unreachable'}</dd>
-              </div>
-            </dl>
-          )}
-        </CardContent>
-      </Card>
+        }
+      >
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        {health && (
+          <dl className="grid grid-cols-[auto_1fr] gap-x-8 gap-y-2 text-sm">
+            <dt className="text-muted-foreground">Model</dt>
+            <dd data-testid="model-health">
+              {health.llm_provider === 'none' ? 'No model configured.' : `${health.llm_provider} / ${health.llm_model}`}
+              {health.llm_error && <span className="block text-destructive">{health.llm_error}</span>}
+            </dd>
+            <dt className="text-muted-foreground">Graph</dt>
+            <dd data-testid="graph-health">{health.neo4j_reachable ? 'Connected' : 'Unreachable'}</dd>
+          </dl>
+        )}
+      </Section>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="font-heading text-lg">Data source</CardTitle>
-          <CardDescription>API URL: <code className="rounded bg-muted px-1">{API_URL}</code> (set with VITE_TA_API_URL)</CardDescription>
-        </CardHeader>
-        <CardContent className="divide-y">
+      <Section title="Data source" about={<>API URL: <code className="rounded bg-muted px-1">{API_URL}</code> (set with VITE_TA_API_URL)</>}>
+        <div className="divide-y">
           <ToggleRow id="mock" label="Use sample data" checked={mock}
             hint="Serve recorded API responses so every screen works without the backend."
             onChange={(v) => updateSettings({ mock: v })} />
           <ToggleRow id="fallback" label="Fall back to sample data when the API is down" checked={fallback}
             hint={usingFallback ? 'The API could not be reached, so sample data is showing now.' : 'Only used when a live call cannot reach the API.'}
             onChange={(v) => updateSettings({ fallback: v })} />
-        </CardContent>
-      </Card>
+        </div>
+      </Section>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="font-heading text-lg">Model</CardTitle>
-          <CardDescription>
-            {mode === 'local' ? 'Your model: it is used for your conversations only, and other profiles keep theirs. ' : 'The model that phrases chat answers. '}
-            Facts always come from the taxonomies.
-          </CardDescription>
-        </CardHeader>
-        <CardContent><ModelSettings /></CardContent>
-      </Card>
+      <Section
+        title="Model"
+        about={<>{mode === 'local' ? 'Your model: it is used for your conversations only, and other profiles keep theirs. ' : 'The model that phrases chat answers. '}Facts always come from the taxonomies.</>}
+      >
+        <ModelSettings />
+      </Section>
 
       <p className="text-sm text-muted-foreground">
         {mode === 'local'

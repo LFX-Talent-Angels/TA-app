@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { useProfiles } from '@/components/profile-gate'
 import { useAsync } from '@/hooks/use-async'
 import { artifacts } from '@/lib/artifacts'
+import { threadTitle } from '@/lib/suites'
 import { cn, RAIL_ITEM } from '@/lib/utils'
 
 interface Props {
@@ -25,7 +26,7 @@ export function ThreadList({ current, filter, refresh, onOpen }: Props) {
   const [today] = useState(() => new Date().toDateString())
   const [gone, setGone] = useState<Set<string>>(new Set())
   const q = filter.trim().toLowerCase()
-  const items = (list.data ?? []).filter((t) => !gone.has(t.id) && (!q || t.title.toLowerCase().includes(q)))
+  const items = (list.data ?? []).filter((t) => !gone.has(t.id) && (!q || threadTitle(t.title).toLowerCase().includes(q) || t.title.toLowerCase().includes(q)))
 
   async function remove(id: string) {
     await api.eraseSession(id).catch(() => undefined)
@@ -62,14 +63,14 @@ export function ThreadList({ current, filter, refresh, onOpen }: Props) {
                   className={cn(RAIL_ITEM, 'flex-1', t.id === current && 'rounded-l-none font-medium text-foreground shadow-[inset_2px_0_0_var(--foreground)]')}
                 >
                   <MessageSquare className="size-4 shrink-0" aria-hidden />
-                  <span className="min-w-0 truncate max-xl:sr-only">{t.title}</span>
+                  <span className="min-w-0 truncate max-xl:sr-only">{threadTitle(t.title)}</span>
                 </button>
                 {confirm === t.id ? (
                   <Button size="xs" variant="destructive" className="max-xl:hidden" onClick={() => void remove(t.id)}>Delete?</Button>
                 ) : (
                   <button
                     type="button"
-                    aria-label={`Delete conversation: ${t.title}`}
+                    aria-label={`Delete conversation: ${threadTitle(t.title)}`}
                     onClick={() => setConfirm(t.id)}
                     onBlur={() => setConfirm((c) => (c === t.id ? null : c))}
                     className="rounded p-1 text-muted-foreground opacity-0 hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 max-xl:hidden"

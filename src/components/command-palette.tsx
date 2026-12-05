@@ -5,7 +5,7 @@ import type { AgentResult } from '@/api/types'
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { useWorkspace } from '@/components/workspace'
 import { artifacts } from '@/lib/artifacts'
-import { suiteLabel, warningLabel } from '@/lib/suites'
+import { suiteLabel, warningLabels } from '@/lib/suites'
 import { RAIL_ITEM } from '@/lib/utils'
 
 type Found = { status: 'idle' } | { status: 'loading'; q: string } | { status: 'error'; q: string; error: string } | { status: 'done'; q: string; results: AgentResult[] }
@@ -97,7 +97,7 @@ export function CommandPalette() {
               found.results.map((r) => (
                 <CommandGroup
                   key={r.suite}
-                  heading={`${suiteLabel(r.suite)}${r.warnings.length ? ` · ${r.warnings.map(warningLabel).join(', ')}` : ''}`}
+                  heading={`${suiteLabel(r.suite)}${warningLabels(r.warnings).length ? ` · ${warningLabels(r.warnings).join(', ')}` : ''}`}
                 >
                   {r.nodes.length === 0 && <CommandItem disabled value={`none-${r.suite}`}>Nothing found in {suiteLabel(r.suite)}</CommandItem>}
                   {r.nodes.map((n) => (

@@ -1,4 +1,4 @@
-import { ExternalLink, GitFork, History, MessageSquarePlus, Route, Waypoints } from 'lucide-react'
+import { ExternalLink, Waypoints } from 'lucide-react'
 import { NodeLink } from '@/components/node-link'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -76,18 +76,18 @@ export function NodeCard({ node, cite, map, variant = 'page' }: Props) {
         {variant === 'page' && (
           <div className="mt-4 flex flex-wrap gap-2">
             <Button asChild size="sm"><a href={`/?q=${encodeURIComponent(`/map ${node.id}`)}`}><Waypoints aria-hidden /> Map in chat</a></Button>
-            <Button asChild size="sm" variant="outline"><a href={`/?q=${encodeURIComponent(`/successors ${node.id}`)}`}><GitFork aria-hidden /> What comes next</a></Button>
-            <Button asChild size="sm" variant="outline"><a href={`/?q=${encodeURIComponent(`/predecessors ${node.id}`)}`}><History aria-hidden /> What comes before</a></Button>
-            <Button asChild size="sm" variant="outline"><a href={`/?q=${encodeURIComponent(`path from ${node.id} to `)}`}><Route aria-hidden /> Path from here</a></Button>
+            <Button asChild size="sm" variant="ghost"><a href={`/?q=${encodeURIComponent(`/successors ${node.id}`)}`}>What comes next</a></Button>
+            <Button asChild size="sm" variant="ghost"><a href={`/?q=${encodeURIComponent(`/predecessors ${node.id}`)}`}>What comes before</a></Button>
+            <Button asChild size="sm" variant="ghost"><a href={`/?q=${encodeURIComponent(`path from ${node.id} to `)}`}>Path from here</a></Button>
           </div>
         )}
         {variant === 'panel' && (
           <div className="mt-4 flex flex-wrap gap-2">
             <Button size="sm" onClick={() => requestComposer(`/map ${node.id}`, true)}><Waypoints aria-hidden /> Map in chat</Button>
-            <Button size="sm" variant="outline" onClick={() => requestComposer(`/successors ${node.id}`, true)}><GitFork aria-hidden /> What comes next</Button>
-            <Button size="sm" variant="outline" onClick={() => requestComposer(`/predecessors ${node.id}`, true)}><History aria-hidden /> What comes before</Button>
-            <Button size="sm" variant="outline" onClick={() => requestComposer(`path from ${node.id} to `)}><Route aria-hidden /> Path from here</Button>
-            <Button size="sm" variant="outline" onClick={() => requestComposer(`tell me about ${node.pref_label}`, false, { nodeId: node.id, label: node.pref_label })}><MessageSquarePlus aria-hidden /> Ask about this</Button>
+            <Button size="sm" variant="ghost" onClick={() => requestComposer(`/successors ${node.id}`, true)}>What comes next</Button>
+            <Button size="sm" variant="ghost" onClick={() => requestComposer(`/predecessors ${node.id}`, true)}>What comes before</Button>
+            <Button size="sm" variant="ghost" onClick={() => requestComposer(`path from ${node.id} to `)}>Path from here</Button>
+            <Button size="sm" variant="ghost" onClick={() => requestComposer(`tell me about ${node.pref_label}`, false, { nodeId: node.id, label: node.pref_label })}>Ask about this</Button>
           </div>
         )}
       </header>

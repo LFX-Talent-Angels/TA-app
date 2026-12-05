@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { useAsync } from '@/hooks/use-async'
+import { threadTitle } from '@/lib/suites'
 
 export function MemoryPage() {
   const { mode, current, refresh } = useProfiles()
@@ -20,7 +21,7 @@ export function MemoryPage() {
   if (mode !== 'local') {
     return (
       <div className="max-w-xl space-y-2">
-        <h1 className="text-3xl font-semibold">Your memory</h1>
+        <h1 className="font-serif text-[28px] font-semibold">Your memory</h1>
         <p className="text-muted-foreground">This server keeps one shared memory, so there are no profiles. The operator can turn them on with TA_AUTH_MODE=local.</p>
       </div>
     )
@@ -64,7 +65,7 @@ export function MemoryPage() {
   return (
     <div className="max-w-3xl space-y-10">
       <header>
-        <h1 className="text-3xl font-semibold">Your memory</h1>
+        <h1 className="font-serif text-[28px] font-semibold">Your memory</h1>
         <p className="mt-2 text-muted-foreground">
           What Talent Angels remembers about {current?.display_name ?? 'you'}. It is stored on this server, in a folder that belongs to this profile alone; other profiles cannot see it.
         </p>
@@ -72,15 +73,15 @@ export function MemoryPage() {
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
       <section aria-label="Facts" className="space-y-3">
-        <h2 className="text-xl font-semibold">What you have told it</h2>
+        <h2 className="font-serif text-[21px] font-semibold">What you have told it</h2>
         {me.loading ? <p role="status" className="text-sm text-muted-foreground">Loading{'…'}</p> : facts.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nothing yet. Say &ldquo;I&rsquo;m a data analyst&rdquo; in Chat and pick the match, and it will be remembered here.</p>
         ) : (
-          <ul className="divide-y rounded-lg border bg-card">
+          <ul className="divide-y border-y">
             {facts.map((f) => (
-              <li key={f.key} className="flex items-center justify-between gap-4 px-4 py-2.5">
+              <li key={f.key} className="flex items-center justify-between gap-4 py-2.5">
                 <span className="text-sm">{f.text}</span>
-                <Button size="sm" variant="outline" aria-label={`Forget: ${f.text}`} onClick={() => void forget(f.key)}>Forget</Button>
+                <Button size="sm" variant="ghost" aria-label={`Forget: ${f.text}`} onClick={() => void forget(f.key)}>Forget</Button>
               </li>
             ))}
           </ul>
@@ -89,21 +90,21 @@ export function MemoryPage() {
       </section>
 
       <section aria-label="Conversations" className="space-y-3">
-        <h2 className="text-xl font-semibold">Your conversations</h2>
+        <h2 className="font-serif text-[21px] font-semibold">Your conversations</h2>
         {sessions.length === 0 ? <p className="text-sm text-muted-foreground">None yet.</p> : (
-          <ul className="divide-y rounded-lg border bg-card">
+          <ul className="divide-y border-y">
             {sessions.map((t) => (
-              <li key={t.id} className="flex items-center justify-between gap-4 px-4 py-2.5">
-                <Link to={`/c/${encodeURIComponent(t.id)}`} className="min-w-0 truncate text-sm hover:underline">{t.title}</Link>
-                <Button size="sm" variant="outline" aria-label={`Delete conversation: ${t.title}`} onClick={() => void removeThread(t.id)}>Delete</Button>
+              <li key={t.id} className="flex items-center justify-between gap-4 py-2.5">
+                <Link to={`/c/${encodeURIComponent(t.id)}`} className="min-w-0 truncate text-sm hover:underline">{threadTitle(t.title)}</Link>
+                <Button size="sm" variant="ghost" aria-label={`Delete conversation: ${threadTitle(t.title)}`} onClick={() => void removeThread(t.id)}>Delete</Button>
               </li>
             ))}
           </ul>
         )}
       </section>
 
-      <section aria-label="Erase everything" className="space-y-3 rounded-lg border border-destructive/40 p-4">
-        <h2 className="text-xl font-semibold">Erase everything</h2>
+      <section aria-label="Erase everything" className="space-y-3 border-t pt-5">
+        <h2 className="font-serif text-[21px] font-semibold">Erase everything</h2>
         <p className="text-sm text-muted-foreground">Deletes this profile: its facts, conversations, history and model settings. It cannot be undone.</p>
         <Button variant="destructive" onClick={() => { setTyped(''); setErasing(true) }}>Erase everything</Button>
       </section>
