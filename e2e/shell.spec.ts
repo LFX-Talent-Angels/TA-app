@@ -220,3 +220,12 @@ test('the header toggles the theme and the sidebar, and labels sample data', asy
   await page.getByRole('button', { name: 'Toggle sidebar' }).click()
   await expect(rail).toBeVisible()
 })
+
+test('a greeting is labelled as Talent Angels, never as graph data', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('combobox', { name: /Ask a question/ }).fill('hi')
+  await page.keyboard.press('Enter')
+  const log = page.getByRole('log', { name: 'Conversation' })
+  await expect(log).toContainText('From Talent Angels')
+  await expect(log).not.toContainText('From the graph')
+})
