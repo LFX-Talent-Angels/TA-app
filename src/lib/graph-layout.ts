@@ -113,7 +113,9 @@ export function connections(graph: Graph, id: string): { heading: string; nodes:
     const other = byId.get(out ? e.target : e.source)
     if (!other) continue
     const heading = relationName(e, out, byId.get(id)?.suite)
-    groups.set(heading, [...(groups.get(heading) ?? []), other])
+    const same = groups.get(heading) ?? []
+    // Two links to one neighbour under one heading list it once.
+    if (!same.some((n) => n.id === other.id)) groups.set(heading, [...same, other])
   }
   // Essential links first, then by size.
   return [...groups]

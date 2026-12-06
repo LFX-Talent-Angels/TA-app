@@ -425,6 +425,7 @@ export async function mockResponse(method: string, path: string, body?: unknown)
     return fx((body as DiscoverRequest | undefined)?.picks?.length ? 'disc-picked' : 'disc-plain')
   }
   if (key === 'POST /v1/sessions') return { session_id: MOCK_SESSION }
+  if (method === 'PUT' && /^\/v1\/sessions\/[^/]+\/title$/.test(path)) return { title: (body as { title: string }).title }
   if (key === 'POST /v1/jobs') {
     const id = newJob()
     // The first run of a project hides its tags until it ends.
