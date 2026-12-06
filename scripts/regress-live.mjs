@@ -47,7 +47,9 @@ const lastReply = async () => {
 }
 function must(cond, msg) { if (!cond) throw new Error(msg) }
 
+const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1].split(',') : null
 async function step(id, title, fn) {
+  if (only && !only.some((o) => id.startsWith(o))) return
   bad = []
   const t0 = Date.now()
   let status = 'PASS', note = ''
@@ -84,8 +86,14 @@ const newChat = async () => { await page.getByRole('button', { name: /New chat/ 
 // ---------------------------------------------------------------------------------------------
 await step('01-profile', 'Open the app, add a profile', async () => {
   await page.goto('http://localhost:5173')
-  await page.getByRole('textbox', { name: /Name for the new profile/ }).fill('Reg1')
-  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  const mine = page.getByRole('button', { name: 'Reg1', exact: true })
+  await page.getByRole('heading', { name: /Who.s using Talent Angels/ }).waitFor(T(15000))
+  if (await mine.count()) await mine.click() // a second run on the same server
+  else {
+    if (await page.getByRole('button', { name: 'Add profile' }).count()) await page.getByRole('button', { name: 'Add profile' }).click()
+    await page.getByRole('textbox', { name: /Name for the new profile/ }).fill('Reg1')
+    await page.getByRole('button', { name: 'Add', exact: true }).click()
+  }
   await ask.waitFor(T(20000))
 })
 await step('02-landing', 'Landing: promise, 4 examples, 5 taxonomies, no sample data', async () => {
@@ -284,7 +292,8 @@ await step('26-exports', 'Export menu on every kind of tab; CSV says where each 
   const wcsv = await download(async () => { await openExport(); await page.getByRole('menuitem', { name: /^CSV/ }).click() })
   const head = execSync(`head -1 "${wcsv.path}"`).toString()
   must(/link_source/.test(head), `walk csv header: ${head.trim()}`)
-  await rail_open('Path:')
+  await page.keyboard.press('Escape')
+  await pickTab(/Path:/)
   const path = await exportItems()
   return `walk: ${walk.length} items; path: ${path.length} items`
 })
@@ -314,7 +323,7 @@ await step('27-taxonomies', 'Taxonomies sheet: five with licences; Propose opens
   const url = decodeURIComponent(popup.url())
   await popup.close().catch(() => {})
   await page.keyboard.press('Escape')
-  must(/LFX-Talent-Angels\/TA-taxonomies\/issues\/new/.test(url) && /Trade certifications/.test(url), `issue url: ${url.slice(0, 90)}`)
+  must(/LFX-Talent-Angels\/TA-taxonomies\/issues\/new/.test(url) && /Trade(%20|\+| )certifications/.test(url), `issue url: ${url.slice(0, 90)}`)
 })
 await step('28-settings', 'Settings: model shown, no key ever shown', async () => {
   await page.getByRole('button', { name: /Profile menu, signed in as Reg1/ }).click()
