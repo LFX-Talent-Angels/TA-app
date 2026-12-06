@@ -117,10 +117,10 @@ function sourceText(r: ChatResponse): string | null {
 }
 
 /** The mark in the left margin: where the text beside it came from. */
-function SourceMark({ model }: { model: boolean }) {
+function SourceMark() {
   return (
     <svg viewBox="0 0 24 24" className="absolute left-0 top-0.5 size-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      {model ? <path d="M4 20l4-1 11-11-3-3L5 16z" /> : (<><circle cx="12" cy="12" r="3" /><circle cx="12" cy="12" r="8" strokeDasharray="2 3" /></>)}
+      <circle cx="12" cy="12" r="3" /><circle cx="12" cy="12" r="8" strokeDasharray="2 3" />
     </svg>
   )
 }
@@ -136,20 +136,17 @@ function Markdown({ text, reading }: { text: string; reading: boolean }) {
 }
 
 function Answer({ turn, onPick, onSend, busy, last, artifactId }: { turn: Turn; onPick: (c: Candidate) => void; onSend: (t: string) => void; busy: boolean; last: boolean; artifactId?: string }) {
-  const { health } = useHealth()
   const r = turn.response
   if (!r) return null
-  // The model only wrote this text if one is configured and this turn actually called it.
-  const modelWritten = r.kind === 'chat' && (r.model_written ?? ((health?.llm_provider ?? 'none') !== 'none' && Number((r.usage?.gen_ai as { calls?: number } | undefined)?.calls ?? 0) > 0))
   // Fixed text about Talent Angels itself is labelled as such, never as graph data.
   const own = r.source_note === 'From Talent Angels'
-  const label = own ? r.source_note : r.kind === 'command' ? null : modelWritten ? 'Written by the model' : sourceText(r)
+  const label = own ? r.source_note : r.kind === 'command' ? null : sourceText(r)
 
   return (
     <div className="relative space-y-2.5 pl-6.5">
       {(label || r.usage || r.text) && (
         <div className="flex min-h-5 items-center gap-2 text-xs text-muted-foreground">
-          {label && <><SourceMark model={modelWritten} /><span>{label}</span></>}
+          {label && <><SourceMark /><span>{label}</span></>}
           <span className="ml-auto flex shrink-0 items-center gap-1">
             {r.text && <CopyMarkdown text={() => answerMarkdown(label, r.text, r.results)} />}
             <Usage r={r} />
@@ -157,9 +154,7 @@ function Answer({ turn, onPick, onSend, busy, last, artifactId }: { turn: Turn; 
         </div>
       )}
       {r.text && (
-        <div className={cn(modelWritten && '-ml-3.5 border-l-2 border-dotted border-muted-foreground pl-3')}>
-          <Markdown text={r.text} reading={r.kind !== 'command'} />
-        </div>
+        <Markdown text={r.text} reading={r.kind !== 'command'} />
       )}
       {artifactId && <SummaryCard id={artifactId} />}
       {r.results.length > 0 && <SuiteResults results={r.results} onPick={onPick} disabled={busy} />}

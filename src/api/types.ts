@@ -142,8 +142,6 @@ export interface ChatResponse {
   request: 'login' | 'model_pick' | null
   /** Quick replies to a clarifying question (up to 4 are shown). */
   clarify_options?: string[]
-  /** True only when a model wrote the wording and it was kept. Older servers omit it. */
-  model_written?: boolean
 }
 export interface CommandInfo {
   name: string
