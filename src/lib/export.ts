@@ -138,15 +138,15 @@ export function pathMarkdown(title: string, pf: PathfindResponse | null, rm: Roa
 }
 
 export function pathCsv(pf: PathfindResponse | null, rm: RoadmapResponse | null): string {
-  const rows: unknown[][] = [['section', 'taxonomy', 'step', 'skill', 'id', 'stated_or_policy', 'note']]
+  const rows: unknown[][] = [['section', 'taxonomy', 'step', 'skill', 'id', 'link_source', 'note']]
   for (const s of pathSuites(pf, rm)) {
     const name = suiteLabel(s.suite)
     for (const step of s.steps) {
-      for (const i of step.items) rows.push(['learning order', name, step.step, i.label, i.id, i.stated ? 'stated' : 'policy', i.note])
+      for (const i of step.items) rows.push(['learning order', name, step.step, i.label, i.id, i.stated ? statedBy(s.suite) : RULE, i.note])
       if (step.more > 0) rows.push(['learning order', name, step.step, '', '', '', `${step.more} more not listed`])
     }
-    if (s.gap) for (const [key] of GAP) for (const g of s.gap[key]) rows.push(['gap', name, '', g.label, g.id, 'stated', key])
-    s.routes.forEach((r, n) => r.labels.forEach((label, i) => rows.push(['route', name, i, label, r.node_ids[i], 'stated', `route ${n + 1}${typeof r.score === 'number' ? `, score ${r.score.toFixed(2)}` : ''}`])))
+    if (s.gap) for (const [key] of GAP) for (const g of s.gap[key]) rows.push(['gap', name, '', g.label, g.id, statedBy(s.suite), key])
+    s.routes.forEach((r, n) => r.labels.forEach((label, i) => rows.push(['route', name, i, label, r.node_ids[i], statedBy(s.suite), `route ${n + 1}${typeof r.score === 'number' ? `, score ${r.score.toFixed(2)}` : ''}`])))
   }
   return toCsv(rows)
 }
@@ -162,8 +162,8 @@ function walkLinks(res: SuccessorsResponse) {
 
 export const walkCsv = (res: SuccessorsResponse): string =>
   toCsv([
-    ['taxonomy', 'from', 'from_id', 'to', 'to_id', 'stated_or_policy', 'reason', 'source'],
-    ...walkLinks(res).map(({ suite, e, from, to }) => [suiteLabel(suite), from?.label, e.from_id, to?.label, e.to_id, e.kind, explainReasons(e.reason ? [e.reason] : []), (res.direction === 'before' ? from : to)?.cite]),
+    ['taxonomy', 'from', 'from_id', 'to', 'to_id', 'link_source', 'reason', 'source'],
+    ...walkLinks(res).map(({ suite, e, from, to }) => [suiteLabel(suite), from?.label, e.from_id, to?.label, e.to_id, e.kind === 'stated' ? statedBy(suite) : RULE, explainReasons(e.reason ? [e.reason] : []), (res.direction === 'before' ? from : to)?.cite]),
   ])
 
 export function walkMarkdown(title: string, res: SuccessorsResponse): string {

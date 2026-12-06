@@ -140,7 +140,7 @@ function Answer({ turn, onPick, onSend, busy, last, artifactId }: { turn: Turn; 
   const r = turn.response
   if (!r) return null
   // The model only wrote this text if one is configured and this turn actually called it.
-  const modelWritten = r.kind === 'chat' && (health?.llm_provider ?? 'none') !== 'none' && Number((r.usage?.gen_ai as { calls?: number } | undefined)?.calls ?? 0) > 0
+  const modelWritten = r.kind === 'chat' && (r.model_written ?? ((health?.llm_provider ?? 'none') !== 'none' && Number((r.usage?.gen_ai as { calls?: number } | undefined)?.calls ?? 0) > 0))
   // Fixed text about Talent Angels itself is labelled as such, never as graph data.
   const own = r.source_note === 'From Talent Angels'
   const label = own ? r.source_note : r.kind === 'command' ? null : modelWritten ? 'Written by the model' : sourceText(r)

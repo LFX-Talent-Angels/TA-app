@@ -81,7 +81,7 @@ test('a path exports Markdown, CSV, SVG and PNG; the Gap view has no drawing', a
   expect(markdown.text).toContain('### Routes')
 
   const csv = await exportAs(page, 'CSV')
-  expect(csv.text.split('\r\n')[0]).toBe('﻿section,taxonomy,step,skill,id,stated_or_policy,note')
+  expect(csv.text.split('\r\n')[0]).toBe('﻿section,taxonomy,step,skill,id,link_source,note')
 
   const svg = await exportAs(page, 'SVG')
   expect(svg.name).toBe('path-web-developer-to-software-developer.svg')
