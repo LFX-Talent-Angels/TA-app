@@ -99,7 +99,7 @@ function AsList({ children }: { children: ReactNode }) {
   )
 }
 
-function Order({ rm, p, suite, onPick }: { rm: RoadmapResponse | undefined; p: PathfindSuite; suite: string; onPick?: (side: 'from' | 'to', label: string) => void }) {
+function Order({ rm, p, suite, onPick }: { rm: RoadmapResponse | undefined; p: PathfindSuite; suite: string; onPick?: (side: 'from' | 'to', label: string, suite: string) => void }) {
   const rs = rm?.suites[suite]
   const steps = (rm?.steps ?? []).map((s) => ({ ...s, items: s.items.filter((i) => i.suite === suite) })).filter((s) => s.items.length > 0)
   if (rs && rs.status === 'ambiguous' && steps.length === 0 && rs.candidates?.length && onPick) {
@@ -112,7 +112,7 @@ function Order({ rm, p, suite, onPick }: { rm: RoadmapResponse | undefined; p: P
           return (
             <div key={side} className="space-y-2">
               <p className="text-sm text-muted-foreground">{suiteLabel(suite)} found several matches for the {side === 'to' ? 'destination' : 'starting job'}.</p>
-              <DisambiguationPicker title={`${suiteLabel(suite)} ${side}`} candidates={cs.map((c) => ({ id: c.id, label: c.label, kind: c.kind, suite }))} onPick={(c) => onPick(side, c.label)} />
+              <DisambiguationPicker title={`${suiteLabel(suite)} ${side}`} candidates={cs.map((c) => ({ id: c.id, label: c.label, kind: c.kind, suite }))} onPick={(c) => onPick(side, c.label, suite)} />
             </div>
           )
         })}
@@ -187,7 +187,7 @@ type View = (typeof VIEWS)[number][0]
 function SuitePath({ suite, p, rm, view: chosen, onView, onPick, onShowOnMap }: {
   suite: string; p: PathfindSuite; rm: RoadmapResponse | undefined
   view: View | null; onView: (v: View) => void
-  onPick: (side: 'from' | 'to', label: string) => void
+  onPick: (side: 'from' | 'to', label: string, suite: string) => void
   onShowOnMap: (startId: string, targetId: string) => void
 }) {
   if (p.status === 'ambiguous' && p.candidates?.length) {
@@ -195,7 +195,7 @@ function SuitePath({ suite, p, rm, view: chosen, onView, onPick, onShowOnMap }: 
     return (
       <div className="space-y-2">
         <p className="text-sm text-muted-foreground">{suiteLabel(suite)} found several matches for the {side === 'to' ? 'destination' : 'starting job'}.</p>
-        <DisambiguationPicker title={suiteLabel(suite)} candidates={p.candidates.map((c) => ({ id: c.id, label: c.label, kind: 'Occupation', suite }))} onPick={(c) => onPick(side, c.label)} />
+        <DisambiguationPicker title={suiteLabel(suite)} candidates={p.candidates.map((c) => ({ id: c.id, label: c.label, kind: 'Occupation', suite }))} onPick={(c) => onPick(side, c.label, suite)} />
       </div>
     )
   }
@@ -250,8 +250,9 @@ function SuitePath({ suite, p, rm, view: chosen, onView, onPick, onShowOnMap }: 
  *  no pathfind data (gap, routes) alongside it, just the learning order per taxonomy. */
 function RoadmapOnlyView({ rm }: { rm: RoadmapResponse }) {
   const { requestComposer } = useWorkspace()
-  const onPick = (side: 'from' | 'to', label: string) =>
-    requestComposer(`path from ${side === 'from' ? label : rm.from} to ${side === 'to' ? label : rm.to}`, true)
+  // Only the taxonomy that offered the choice is re-run; the others do not know the picked name.
+  const onPick = (side: 'from' | 'to', label: string, suite: string) =>
+    requestComposer(`path from ${side === 'from' ? label : rm.from} to ${side === 'to' ? label : rm.to} in ${suiteLabel(suite)}`, true)
   const suites = Object.keys(rm.suites)
   const searched = suites.filter((s) => rm.suites[s].status !== 'not_searched')
   const [tab, setTab] = useState('')
@@ -317,11 +318,11 @@ export function PathPanel({ artifact }: { artifact: Artifact }) {
     ? tab
     : (suiteNames.find((s) => statusFor(s) === 'ambiguous') ?? suiteNames.find((s) => statusFor(s) === 'ok') ?? suiteNames[0])
 
-  const onPick = (side: 'from' | 'to', label: string) => {
+  const onPick = (side: 'from' | 'to', label: string, suite: string) => {
     const otherLabel = side === 'from' ? data.target : data.start
     const from = side === 'from' ? label : otherLabel
     const to = side === 'to' ? label : otherLabel
-    requestComposer(`path from ${from} to ${to}`, true)
+    requestComposer(`path from ${from} to ${to} in ${suiteLabel(suite)}`, true)
   }
 
   return (

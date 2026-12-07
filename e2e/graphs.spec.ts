@@ -142,7 +142,7 @@ test('a roadmap with an unclear start shows a picker, and a pick asks for the pa
   await expect(picker).toBeVisible()
   await expect(canvas(page)).toContainText('found several matches for the starting job')
   await picker.getByRole('button').first().click()
-  await expect(page.getByRole('log')).toContainText(/path from .+ to cook/)
+  await expect(page.getByRole('log')).toContainText(/path from .+ to cook in ESCO/)
 })
 
 test('a path question opens a Path tab, and Show on map opens a map tab', async ({ page }) => {
