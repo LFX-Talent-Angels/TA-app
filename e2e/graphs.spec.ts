@@ -318,9 +318,15 @@ test('chips insert a template with the cursor at the argument', async ({ page })
   await page.keyboard.type('chef')
   await expect(ask(page)).toHaveValue('/map chef --depth 2')
 
+  // Path opens a form with a start, an end and a taxonomy, and sends the question.
   await chips.getByRole('button', { name: 'Path' }).press('Enter')
-  await expect(ask(page)).toHaveValue('path from  to ')
-  await expect.poll(caret).toBe('path from '.length)
+  const form = page.getByRole('dialog', { name: 'Find a path' })
+  await expect(form.getByRole('button', { name: 'Find path' })).toBeDisabled()
+  await form.getByLabel('Start').fill('web developer')
+  await form.getByLabel('End').fill('software developer')
+  await form.getByLabel('Taxonomy').selectOption('esco')
+  await form.getByRole('button', { name: 'Find path' }).click()
+  await expect(page.getByRole('log')).toContainText('path from web developer to software developer in ESCO')
 
   await chips.getByRole('button', { name: 'What comes before' }).click()
   await expect(ask(page)).toHaveValue('/predecessors ')
