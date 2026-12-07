@@ -134,6 +134,17 @@ test('without WebGL the map shows its node list', async ({ page }) => {
   await expect(panel(page)).toContainText('12 of 50 links')
 })
 
+test('a roadmap with an unclear start shows a picker, and a pick asks for the path again', async ({ page }) => {
+  await page.goto('/')
+  await send(page, '/roadmap chef | cook')
+
+  const picker = canvas(page).getByRole('group', { name: /Which one do you mean\?/ })
+  await expect(picker).toBeVisible()
+  await expect(canvas(page)).toContainText('found several matches for the starting job')
+  await picker.getByRole('button').first().click()
+  await expect(page.getByRole('log')).toContainText(/path from .+ to cook/)
+})
+
 test('a path question opens a Path tab, and Show on map opens a map tab', async ({ page }) => {
   await page.goto('/')
   await send(page, 'path from web developer to software developer')

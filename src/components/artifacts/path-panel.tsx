@@ -99,9 +99,26 @@ function AsList({ children }: { children: ReactNode }) {
   )
 }
 
-function Order({ rm, p, suite }: { rm: RoadmapResponse | undefined; p: PathfindSuite; suite: string }) {
+function Order({ rm, p, suite, onPick }: { rm: RoadmapResponse | undefined; p: PathfindSuite; suite: string; onPick?: (side: 'from' | 'to', label: string) => void }) {
   const rs = rm?.suites[suite]
   const steps = (rm?.steps ?? []).map((s) => ({ ...s, items: s.items.filter((i) => i.suite === suite) })).filter((s) => s.items.length > 0)
+  if (rs && rs.status === 'ambiguous' && steps.length === 0 && rs.candidates?.length && onPick) {
+    // A roadmap-only tab has no pathfind data, so the picker comes from the roadmap's own candidates.
+    return (
+      <div className="space-y-3">
+        {(['from', 'to'] as const).map((side) => {
+          const cs = rs.candidates.filter((c) => (c.side === 'to' ? 'to' : 'from') === side)
+          if (!cs.length) return null
+          return (
+            <div key={side} className="space-y-2">
+              <p className="text-sm text-muted-foreground">{suiteLabel(suite)} found several matches for the {side === 'to' ? 'destination' : 'starting job'}.</p>
+              <DisambiguationPicker title={`${suiteLabel(suite)} ${side}`} candidates={cs.map((c) => ({ id: c.id, label: c.label, kind: c.kind, suite }))} onPick={(c) => onPick(side, c.label)} />
+            </div>
+          )
+        })}
+      </div>
+    )
+  }
   if (rs && rs.status !== 'ok' && steps.length === 0) {
     return <p className="text-sm text-muted-foreground">{rs.status === 'no_order_data' ? `${suiteLabel(suite)} has no order data, so no learning order is shown.` : `${suiteLabel(suite)}: ${statusLabel(rs.status)}.`}</p>
   }
@@ -232,6 +249,9 @@ function SuitePath({ suite, p, rm, view: chosen, onView, onPick, onShowOnMap }: 
 /** The RoadmapResponse-only view: an artifact opened straight from a `/roadmap` chat turn, with
  *  no pathfind data (gap, routes) alongside it, just the learning order per taxonomy. */
 function RoadmapOnlyView({ rm }: { rm: RoadmapResponse }) {
+  const { requestComposer } = useWorkspace()
+  const onPick = (side: 'from' | 'to', label: string) =>
+    requestComposer(`path from ${side === 'from' ? label : rm.from} to ${side === 'to' ? label : rm.to}`, true)
   const suites = Object.keys(rm.suites)
   const searched = suites.filter((s) => rm.suites[s].status !== 'not_searched')
   const [tab, setTab] = useState('')
@@ -242,7 +262,7 @@ function RoadmapOnlyView({ rm }: { rm: RoadmapResponse }) {
     <div className="space-y-4">
       {searched.length > 1 && <TabList label="Taxonomy" idPrefix="rm" value={active} onChange={setTab} tabs={searched.map((s) => [s, `${suiteLabel(s)}: ${statusLabel(rm.suites[s].status)}`] as const)} />}
       <div data-suite={active} {...(searched.length > 1 && { role: 'tabpanel', id: `rm-panel-${active}`, 'aria-labelledby': `rm-tab-${active}` })}>
-        <Order rm={rm} p={fakeP} suite={active} />
+        <Order rm={rm} p={fakeP} suite={active} onPick={onPick} />
       </div>
       <SearchedLine statuses={Object.fromEntries(suites.map((s) => [s, rm.suites[s].status]))} />
     </div>
