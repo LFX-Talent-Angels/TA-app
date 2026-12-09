@@ -423,9 +423,9 @@ export const artifacts = {
   },
 
   /** A market list made from an attached file: no chat turn holds it, so it is kept like a node card. */
-  addList(output: Record<string, unknown>): Artifact {
+  addList(output: Record<string, unknown>, context: Record<string, unknown> = {}): Artifact {
     ensureHydrated()
-    const made: Artifact = { ...fromTurn(0, { capability: 'discover', output } as unknown as ChatResponse)!, turnId: null }
+    const made: Artifact = { ...fromTurn(0, { capability: 'discover', output } as unknown as ChatResponse)!, turnId: null, context }
     setState(openId({ ...state, byId: { ...state.byId, [made.id]: made } }, made.id))
     return made
   },

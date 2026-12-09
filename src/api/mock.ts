@@ -311,6 +311,7 @@ function profileRoutes(method: string, path: string, body: unknown): unknown {
 
 export async function mockResponse(method: string, path: string, body?: unknown): Promise<unknown> {
   const key = `${method} ${path}`
+  if (key === 'POST /v1/capabilities/discover/export') return new Blob(['sample workbook'])
   if (method === 'POST' && path.startsWith('/v1/capabilities/discover/parse')) return parseAttachment(path, body as Blob)
   if (path.startsWith('/v1/tag/projects')) return tagRoutes(method, path, body)
   if (path === '/v1/profiles' || path.startsWith('/v1/profiles/') || path === '/v1/me' || path.startsWith('/v1/me/') || (method === 'GET' && path === '/v1/sessions')) {

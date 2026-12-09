@@ -174,7 +174,10 @@ function Answer({ turn, onPick, onSend, busy, last, artifactId }: { turn: Turn; 
   )
 }
 
-function Landing({ onPick }: { onPick: (text: string) => void }) {
+/** The sample file of market needs, with a few assumptions to check. */
+const SAMPLE = '/samples/market-needs-uca.csv'
+
+function Landing({ onPick, onSample }: { onPick: (text: string) => void; onSample: () => void }) {
   return (
     <section aria-labelledby="promise" className="space-y-5">
       <div className="space-y-2">
@@ -182,6 +185,13 @@ function Landing({ onPick }: { onPick: (text: string) => void }) {
         <p className="text-sm text-muted-foreground">Type <kbd className="rounded border px-1.5 text-xs">/</kbd> for commands, or start with one of these.</p>
       </div>
       <ul aria-label="Examples" className="divide-y border-y">
+        <li>
+          <button type="button" onClick={onSample} className="block w-full px-1 py-2.5 text-left hover:bg-muted">
+            <span className="block text-xs text-muted-foreground">A market’s needs</span>
+            <span className="block font-serif text-base">Try this: attach a sample list of needs</span>
+            <span className="block text-[13px] text-muted-foreground">See unexpected connections, and which of the assumptions the graph supports.</span>
+          </button>
+        </li>
         {EXAMPLES.map((e) => (
           <li key={e.text}>
             <button type="button" onClick={() => onPick(e.text)} className="block w-full px-1 py-2.5 text-left hover:bg-muted">
@@ -386,6 +396,16 @@ function ChatView({ sessionId, initialDraft, deepLink }: { sessionId: string | n
     }
   }
 
+  async function attachSample() {
+    try {
+      const res = await fetch(SAMPLE)
+      if (!res.ok) throw new Error()
+      await attach(new File([await res.blob()], SAMPLE.split('/').pop()!, { type: 'text/csv' }))
+    } catch {
+      setChipHint('The sample file could not be loaded.')
+    }
+  }
+
   /** One instruction about the attached file. A refusal puts the file back to try again. */
   async function run(what: AttachAction, shown: string) {
     const held = attachment!
@@ -404,7 +424,7 @@ function ChatView({ sessionId, initialDraft, deepLink }: { sessionId: string | n
       const output = await api.discover({ items })
       if (activeSession.current !== from) return
       await ensureSession()
-      const a = artifacts.addList(output as unknown as Record<string, unknown>)
+      const a = artifacts.addList(output as unknown as Record<string, unknown>, what === 'assumptions' ? { focus: 'assumptions' } : {})
       patch(id, { status: 'done', artifactId: a.id, note: what === 'assumptions' ? 'Your assumptions are checked in the canvas.' : `${items.length} items mapped. The result is in the canvas.` })
       openCanvas({ focus: false })
     } catch (e) {
@@ -513,7 +533,7 @@ function ChatView({ sessionId, initialDraft, deepLink }: { sessionId: string | n
       <CanvasScope>
       <div role="log" aria-live="polite" aria-label="Conversation" className="flex-1 space-y-6">
         {loadingTurns && <p role="status" className="text-sm text-muted-foreground">Loading the conversation{'…'}</p>}
-        {empty && sessionId === null && <Landing onPick={prefill} />}
+        {empty && sessionId === null && <Landing onPick={prefill} onSample={() => void attachSample()} />}
         {empty && sessionId !== null && <p className="text-muted-foreground">This conversation is empty. Ask something below.</p>}
         {turns.map((t, i) => (
           <div key={t.id} className="msg-in space-y-2">

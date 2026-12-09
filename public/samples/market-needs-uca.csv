@@ -1,0 +1,13 @@
+item,kind,related_to
+web developer,role,JavaScript; use object-oriented programming
+data analyst,role,SQL; statistics
+database administrator,role,SQL; cloud technologies
+SQL,skill,
+Python (computer programming),skill,data analyst
+cloud technologies,skill,
+use object-oriented programming,skill,Python (computer programming)
+JavaScript,skill,web developer
+statistics,skill,machine learning
+machine learning,skill,data analyst
+project management,skill,database administrator
+customer service,skill,SQL
