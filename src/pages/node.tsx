@@ -113,29 +113,45 @@ function Card({ node, cite, map }: { node: NodeRef; cite?: string; map: MapRespo
   )
 }
 
+/**
+ * The API cannot look a node up by id (locate and query read names, not ids), so the card is built
+ * in two steps: map gives the node's name, suite and links; locate by that exact name gives the
+ * full record (facts, description), found again by id. If that fails, a basic card is shown.
+ */
+async function loadNode(id: string, signal: AbortSignal) {
+  const map = await api.map({ start: id, depth: 1 }, signal)
+  const m = map.nodes.find((n) => n.id === id)
+  if (!m) return { map, node: null, basic: false }
+  const r = await api.locate({ question: m.label, suite: m.suite }, signal).catch(() => null)
+  const full = r ? (r.results.length ? r.results : [r.result]).flatMap((x) => x.nodes).find((n) => n.id === id) : undefined
+  const basic: NodeRef = { id, suite: m.suite, source: m.suite, source_id: m.cite || id, kind: m.kind, pref_label: m.label, alt_labels: [], description: null, facts: {} }
+  return { map, node: full ?? basic, basic: !full }
+}
+
 export function NodePage() {
   const { id = '' } = useParams()
-  const node = useAsync(async (s) => {
-    const r = await api.locate({ question: id, suite: id.split(':')[0] }, s)
-    return (r.results.length ? r.results : [r.result]).flatMap((x) => x.nodes).find((n) => n.id === id) ?? null
-  }, id)
-  const map = useAsync((s) => api.map({ start: id, depth: 1 }, s), id)
-  const cite = map.data?.nodes.find((n) => n.id === id)?.cite
+  const res = useAsync((s) => loadNode(id, s), id)
 
-  if (node.loading) return <p role="status" className="text-muted-foreground">Loading node{'…'}</p>
-  if (node.error)
+  if (res.loading) return <p role="status" className="text-muted-foreground">Loading node{'\u2026'}</p>
+  if (res.error || !res.data)
     return (
       <div role="alert" className="space-y-3">
-        <p>{node.error}</p>
-        <Button variant="outline" size="sm" onClick={node.retry}>Retry</Button>
+        <p>{res.error ?? 'Could not load this node.'}</p>
+        <Button variant="outline" size="sm" onClick={res.retry}>Retry</Button>
       </div>
     )
-  if (!node.data)
+  const { node, map, basic } = res.data
+  if (!node)
     return (
       <div className="space-y-2">
         <h1 className="text-2xl font-semibold">Node not found</h1>
         <p className="text-muted-foreground">The API has no node with this id: {id}</p>
       </div>
     )
-  return <Card node={node.data} cite={cite} map={map.data} />
+  return (
+    <div className="space-y-4">
+      {basic && <p role="note" className="rounded-md border border-beacon/60 bg-beacon/10 p-3 text-sm">Only the basic record could be found for this node, so facts and description are not shown.</p>}
+      <Card node={node} cite={map.nodes.find((n) => n.id === id)?.cite} map={map} />
+    </div>
+  )
 }

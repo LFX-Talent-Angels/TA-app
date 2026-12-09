@@ -202,25 +202,31 @@ export interface MapNode {
   suite: string
   cite: string
   /** Route mode only. */
-  on_route?: boolean
-  stop?: boolean
+  on_route?: boolean | null
+  /** Route mode only: the stop number on the route, counted from 0. */
+  stop?: number | null
+  confirmed_by?: string[] | null
 }
 export interface MapEdge {
   from_id: string
   to_id: string
   relation: string
   graph_edge: string
-  strength: string
-  suite: string
+  strength: string | null
+  suite: string | null
+  source?: string | null
 }
 export interface MapSuiteInfo {
+  /** mapped | ambiguous | not_found | not_searched | via_crosswalk | no_route | error */
   status: string
-  start: NodeCite | null
+  start: { id: string; label: string } | null
   candidates: Candidate[]
-  via: unknown
+  via: string | null
   nodes: number
   pruned: { node: string; considered: number; kept: number }[]
   warnings: string[]
+  route?: { node_ids: string[]; score: number; reasons: string[] } | null
+  side?: string | null
 }
 export interface MapResponse {
   query: string
@@ -248,7 +254,7 @@ export interface GapSkill {
 export interface PathfindRoute {
   node_ids: string[]
   labels: string[]
-  score: number
+  score: number | null
 }
 export interface LearningStep {
   step: number
@@ -257,16 +263,19 @@ export interface LearningStep {
   more: number
 }
 export interface PathfindSuite {
+  /** ok | ambiguous | not_found | same_start_and_target | error:<Type> */
   status: string
   warnings: string[]
-  start: NodeCite | null
-  target: NodeCite | null
-  confidence?: number
-  gap: { essential: GapSkill[]; optional: GapSkill[]; software: GapSkill[] }
-  gap_too_large: boolean
-  routes: PathfindRoute[]
-  learning_order: LearningStep[]
-  candidates?: Candidate[]
+  /** Ambiguous only: which side (from | to) the candidates are for. */
+  side?: string | null
+  candidates?: GapSkill[] | null
+  start?: GapSkill | null
+  target?: GapSkill | null
+  confidence?: number | null
+  gap?: { essential: GapSkill[]; optional: GapSkill[]; software: GapSkill[] } | null
+  gap_too_large?: boolean | null
+  routes?: PathfindRoute[] | null
+  learning_order?: LearningStep[] | null
 }
 export interface PathfindResponse {
   start: string
@@ -292,16 +301,47 @@ export interface RoadmapStep {
   items: RoadmapItem[]
   more: number
 }
+export interface SideCandidate {
+  /** from | to | start */
+  side: string
+  id: string
+  label: string
+  kind: string
+}
+export interface Credentials {
+  suite: string
+  id: string
+  label: string
+  kind: string
+  cite: string
+  entry_education?: unknown
+  work_experience?: unknown
+  job_training?: unknown
+}
+export interface ZoneRef extends NodeCite {
+  zone: number | null
+}
 export interface RoadmapResponse {
   policy: string
   meaning: string
-  from: NodeCite | string
-  to: NodeCite | string
+  from: string
+  to: string
   per_step: number
-  suites: Record<string, { status: string; start: NodeCite | null; target: NodeCite | null; candidates: Candidate[]; items: number; warnings: string[] }>
+  suites: Record<
+    string,
+    {
+      /** ok | ambiguous | not_found | no_order_data | error:<Type> */
+      status: string
+      start: NodeCite | null
+      target: NodeCite | null
+      candidates: SideCandidate[]
+      items: number
+      warnings: string[]
+    }
+  >
   steps: RoadmapStep[]
-  credentials: Record<string, unknown>[]
-  job_zone: unknown
+  credentials: Credentials[]
+  job_zone: { from: ZoneRef | null; to: ZoneRef | null } | null
   warnings: string[]
 }
 
@@ -312,12 +352,12 @@ export interface SuccessorNode {
   kind: string
   cite: string
   depth: number
-  reuse_level?: string
+  reuse_level?: string | null
 }
 export interface SuccessorEdge {
   from_id: string
   to_id: string
-  kind: 'stated' | 'policy' | string
+  kind: 'stated' | 'policy'
   reason: string
 }
 export interface SuccessorsResponse {
@@ -331,28 +371,52 @@ export interface SuccessorsResponse {
     string,
     {
       status: string
-      start: NodeCite | null
-      candidates: Candidate[]
+      start: { id: string; label: string } | null
+      candidates: SideCandidate[]
       warnings: string[]
-      nodes: SuccessorNode[]
-      edges: SuccessorEdge[]
-      pruned: unknown[]
+      nodes?: SuccessorNode[] | null
+      edges?: SuccessorEdge[] | null
+      pruned?: unknown[] | null
     }
   >
   warnings: string[]
 }
 
+export interface DiscoverCandidate {
+  id: string
+  label: string
+  kind: string
+  confidence: number | null
+  method: string | null
+}
+export interface DiscoverSummary {
+  items: number
+  resolved_items: number
+  not_in_any_taxonomy: number
+  nodes: number
+  edges: number
+  links: number
+  connectors: number
+  broad_connectors: number
+  routes: number
+  route_pairs_skipped: number
+  orphans: number
+  clusters: number
+  guesses: { confirmed: number; indirect: number; not_in_graph: number; unresolved: number }
+}
 export interface DiscoverResponse {
   policy: string
+  map_policy: string
+  route_policy: string
   meaning: string
   parameters: Record<string, unknown>
+  versions: Record<string, string>
   input_notes: string[]
   items: {
     item: string
     kind: string | null
     related_to: string[]
-    /** resolved | unclear | not_found ... */
-    status: string
+    status: 'resolved' | 'unclear' | 'not_found'
     resolved_in: string[]
     unclear_in: string[]
     not_in_any_taxonomy: boolean
@@ -362,25 +426,19 @@ export interface DiscoverResponse {
   resolved: {
     item: string
     suite: string
-    status: string
-    id: string
-    label: string
-    kind: string
-    confidence: number
-    cite: string
+    status: 'resolved' | 'unclear'
+    id?: string | null
+    label?: string | null
+    kind?: string | null
+    confidence?: number | null
+    cite?: string | null
+    candidates?: DiscoverCandidate[] | null
+    /** The user chose this match; TA did not resolve it. */
+    picked?: boolean | null
   }[]
-  summary: Record<string, unknown> & {
-    items: number
-    resolved_items: number
-    not_in_any_taxonomy: number
-    nodes: number
-    edges: number
-    links: number
-    connectors: number
-    clusters: number
-  }
+  summary: DiscoverSummary
   suites: Record<string, { status: string }>
-  links: { a: string; b: string; a_id: string; b_id: string; relation: string; graph_edge: string; strength: string; suite: string }[]
+  links: { a: string; b: string; a_id: string; b_id: string; relation: string; graph_edge: string; strength: string | null; suite: string | null }[]
   connectors: {
     id: string
     label: string
@@ -388,19 +446,39 @@ export interface DiscoverResponse {
     suite: string
     cite: string
     broad: boolean
+    /** Reached only through tool edges; ranked after the rest. */
     tool_only: boolean
     item_count: number
     items: { item: string; level: number }[]
   }[]
-  routes: { a: string; b: string; suite: string; edges: number; score: number; reasons: string[]; stops: NodeCite[]; policy?: string }[]
-  orphans: unknown[]
+  routes: { a: string; b: string; suite: string; edges: number; score: number | null; reasons: string[]; stops: { id: string; label: string; kind: string }[]; policy: string }[]
+  orphans: { item: string; routes_fully_checked: boolean }[]
   clusters: { name: string; size: number; items: string[]; connectors: string[] }[]
-  guesses: unknown[]
+  guesses: { item: string; related_to: string; verdict: 'confirmed' | 'indirect' | 'not_in_graph' | 'unresolved'; detail: string }[]
   /** Per taxonomy: items that need a pick (`unclear`) or were not found. */
-  gaps: Record<string, { unclear: { item: string; candidates: Candidate[] }[]; not_found: unknown[]; status: string }>
-  nodes: { id: string; label: string; kind: string; suite: string; cite: string; items: unknown }[]
+  gaps: Record<string, { unclear: { item: string; candidates: DiscoverCandidate[] }[]; not_found: string[]; status: string }>
+  nodes: { id: string; label: string; kind: string; suite: string; cite: string; items: string[] }[]
   edges: MapEdge[]
   warnings: string[]
+}
+
+/** tagging/models.py RunSummary: `result.output` of a finished `tag` job. */
+export interface RunSummary {
+  project: string
+  profile: string
+  documents: string[]
+  units: number
+  /** suite -> status -> count, e.g. { esco: { review: 3 } } */
+  counts: Record<string, Record<string, number>>
+  reused: number
+  searched: number
+  outputs: string[]
+  seconds: number
+  warnings: string[]
+  model_calls: number
+  cost_usd: number | null
+  reviews_applied: number
+  retried: number
 }
 
 // --- run / jobs (engine/registry.py, engine/jobs.py) ----------------------------------
@@ -459,4 +537,8 @@ export interface GraphEdge {
   source: string
   target: string
   label: string
+  /** Map edges only: essential | optional | null. */
+  strength?: string | null
+  /** Successors edges only, e.g. "esco:essential-for". */
+  reason?: string
 }

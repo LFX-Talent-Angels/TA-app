@@ -15,8 +15,10 @@ import { suiteLabel } from '@/lib/suites'
 
 interface Turn {
   id: number
-  /** What was sent. For a pick this is the node id. */
+  /** What was sent. For a pick this is the node's exact name (the API does not take node ids here). */
   question: string
+  /** Narrows the search to one taxonomy (used for picks). */
+  suite?: string
   /** What the user sees as their message. */
   shown: string
   status: 'pending' | 'done' | 'error'
@@ -105,7 +107,7 @@ export function Chat() {
   const [params, setParams] = useSearchParams()
   const session = params.get('session')
   const [turns, setTurns] = useState<Turn[]>([])
-  const [draft, setDraft] = useState('')
+  const [draft, setDraft] = useState(params.get('q') ?? '')
   const [confirmErase, setConfirmErase] = useState(false)
   const [eraseError, setEraseError] = useState<string | null>(null)
   const nextId = useRef(1)
@@ -134,16 +136,16 @@ export function Chat() {
 
   const patch = (id: number, p: Partial<Turn>) => setTurns((cur) => cur.map((t) => (t.id === id ? { ...t, ...p } : t)))
 
-  async function send(question: string, shown = question) {
+  async function send(question: string, shown = question, suite?: string) {
     const id = nextId.current++
-    setTurns((cur) => [...cur, { id, question, shown, status: 'pending' }])
+    setTurns((cur) => [...cur, { id, question, suite, shown, status: 'pending' }])
     try {
       let sid = session
       if (!sid) {
         sid = (await api.createSession()).session_id
         setParams({ session: sid }, { replace: true })
       }
-      const response = await api.query({ question, session_id: sid })
+      const response = await api.query({ question, session_id: sid, ...(suite ? { suite } : {}) })
       patch(id, { status: 'done', response })
     } catch (e) {
       patch(id, { status: 'error', error: e instanceof Error ? e.message : 'Something went wrong.' })
@@ -160,7 +162,7 @@ export function Chat() {
 
   function retry(t: Turn) {
     setTurns((cur) => cur.filter((x) => x.id !== t.id))
-    void send(t.question, t.shown)
+    void send(t.question, t.shown, t.suite)
   }
 
   function reset() {
@@ -227,7 +229,7 @@ export function Chat() {
               <Answer
                 turn={t}
                 busy={busy}
-                onPick={(c: Candidate) => void send(c.id, `${c.label} (${c.suite ? suiteLabel(c.suite) : c.kind})`)}
+                onPick={(c: Candidate) => void send(c.label, `${c.label} (${c.suite ? suiteLabel(c.suite) : c.kind})`, c.suite)}
               />
             )}
           </div>
@@ -237,7 +239,7 @@ export function Chat() {
 
       <form onSubmit={submit} className="sticky bottom-0 mt-6 flex gap-2 bg-background/95 py-3 backdrop-blur">
         <label htmlFor="ask" className="sr-only">Ask a question</label>
-        <Input id="ask" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Ask about a job or skill" autoComplete="off" maxLength={1000} />
+        <Input id="ask" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Ask about a job or skill…" autoComplete="off" maxLength={1000} />
         <Button type="submit" disabled={busy || !draft.trim()}>
           <Send aria-hidden /> Ask
         </Button>

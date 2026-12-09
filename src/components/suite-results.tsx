@@ -20,7 +20,7 @@ export function SuiteResults({ results, onPick, disabled }: Props) {
         return (
           <section key={r.suite} aria-label={suiteLabel(r.suite)} className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-1.5">
-              <h3 className="text-sm font-semibold">{suiteLabel(r.suite)}</h3>
+              <h2 className="text-sm font-semibold">{suiteLabel(r.suite)}</h2>
               {r.warnings.map((w) => (
                 <Badge key={w} variant={w === 'ambiguous' ? 'default' : 'secondary'}>{warningLabel(w)}</Badge>
               ))}

@@ -37,8 +37,9 @@ async function call<T>(method: string, path: string, body?: unknown, signal?: Ab
   const text = await res.text()
   const data: unknown = text ? JSON.parse(text) : null
   if (!res.ok) {
-    const detail = (data as { detail?: unknown } | null)?.detail
-    throw new ApiError(res.status, typeof detail === 'string' ? detail : `HTTP ${res.status}`)
+    const d = data as { detail?: unknown; error?: unknown } | null
+    const msg = typeof d?.detail === 'string' ? d.detail : typeof d?.error === 'string' ? d.error : `HTTP ${res.status}`
+    throw new ApiError(res.status, msg)
   }
   return data as T
 }

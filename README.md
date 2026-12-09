@@ -44,6 +44,12 @@ npm run build && npm run lint && npm test && npm run e2e   # e2e builds and runs
 
 First e2e run: `npx playwright install chromium`.
 
+**Live test** (needs the API from above, with Neo4j up, and `TA_JOBS_ENABLED=1` plus a `TA_TAG_ROOT` holding an `uca-curriculum` folder):
+
+```bash
+TA_LIVE=1 npx playwright test -c playwright.live.config.ts
+```
+
 ## Contributing
 
 Same rules as every Talent Angels repo: branch, `git commit -s` (DCO), open a
