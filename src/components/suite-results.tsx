@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { DisambiguationPicker, type Candidate } from '@/components/disambiguation-picker'
 import { NodeChip } from '@/components/node-chip'
-import { suiteLabel, warningLabel } from '@/lib/suites'
+import { suiteLabel, warningLabels } from '@/lib/suites'
 import type { AgentResult } from '@/api/types'
 
 interface Props {
@@ -39,7 +39,7 @@ export function SuiteResults({ results, onPick, disabled }: Props) {
           <section key={r.suite} aria-label={suiteLabel(r.suite)} className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-1.5">
               <h2 className="text-[13px] font-semibold">{suiteLabel(r.suite)}</h2>
-              {r.warnings.length > 0 && <span className="text-xs text-muted-foreground">{r.warnings.map(warningLabel).join(', ')}</span>}
+              {warningLabels(r.warnings).length > 0 && <span className="text-xs text-muted-foreground">{warningLabels(r.warnings).join(', ')}</span>}
             </div>
             {ambiguous && r.nodes.length > 0 ? (
               <DisambiguationPicker

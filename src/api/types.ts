@@ -157,7 +157,7 @@ export interface LlmProvider {
 export interface LlmSettings {
   enabled: true
   providers: LlmProvider[]
-  current: { provider: string; preset: string; model: string; answer_mode: string; reasoning: boolean }
+  current: { provider: string; preset: string; model: string; intent_model?: string; answer_model?: string; answer_mode: string; reasoning: boolean }
   /** Key names map to set/not set only; base URLs and versions also carry their value. */
   keys: Record<string, { set: boolean; source: 'shell' | 'llm.env' | '.env' | 'none'; value?: string }>
   llm_error: string | null
@@ -172,6 +172,8 @@ export interface LlmSettingsIn {
   extras?: Record<string, string>
   answer_mode?: string | null
   reasoning?: boolean | null
+  intent_model?: string | null
+  answer_model?: string | null
 }
 
 // --- profiles (TA-agents api/profiles.py; TA_AUTH_MODE=local) -----------------------------
@@ -695,4 +697,15 @@ export interface GraphEdge {
   strength?: string | null
   /** Successors edges only, e.g. "esco:essential-for". */
   reason?: string
+}
+
+/** What POST /v1/capabilities/discover/parse says an attached file is. */
+export interface AttachmentInfo {
+  filename: string
+  /** `list`: roles, tasks and skills to map. `table`: rows for tagging. */
+  kind: 'list' | 'table'
+  rows: number
+  has_related_to: boolean
+  items: DiscoverItem[]
+  notes: string[]
 }

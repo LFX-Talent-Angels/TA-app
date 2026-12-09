@@ -14,6 +14,8 @@ function Form({ s, onChanged }: { s: LlmSettings; onChanged: (s: LlmSettings, re
   const { refresh } = useHealth()
   const [provider, setProvider] = useState(s.current.preset)
   const [model, setModel] = useState(s.current.model)
+  const [intentModel, setIntentModel] = useState(s.current.intent_model ?? '')
+  const [answerModel, setAnswerModel] = useState(s.current.answer_model ?? '')
   const [key, setKey] = useState('')
   const [extras, setExtras] = useState<Record<string, string>>(() =>
     Object.fromEntries(Object.entries(s.keys).filter(([, v]) => v.value !== undefined).map(([k, v]) => [k, v.value ?? ''])),
@@ -32,6 +34,8 @@ function Form({ s, onChanged }: { s: LlmSettings; onChanged: (s: LlmSettings, re
     extras: Object.fromEntries((spec?.extras ?? []).map((e) => [e.name, extras[e.name] ?? e.default])),
     answer_mode: answerMode,
     reasoning,
+    intent_model: provider === NONE ? '' : intentModel.trim(),
+    answer_model: provider === NONE ? '' : answerModel.trim(),
   })
 
   function pick(id: string) {
@@ -97,20 +101,36 @@ function Form({ s, onChanged }: { s: LlmSettings; onChanged: (s: LlmSettings, re
       ))}
 
       {provider !== NONE && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <label htmlFor="llm-answer" className="text-sm font-medium">Answer mode</label>
-            <select id="llm-answer" value={answerMode} onChange={(e) => setAnswerMode(e.target.value)} className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm text-foreground" aria-describedby="llm-answer-h">
-              <option value="structured">Structured: facts first, no extra call</option>
-              <option value="natural">Natural: the model drafts the answer</option>
-            </select>
-            <p id="llm-answer-h" className="mt-1 text-xs text-muted-foreground">Used by the older query route. Chat always labels who wrote its text.</p>
+        <>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="llm-answer" className="text-sm font-medium">Answer mode</label>
+              <select id="llm-answer" value={answerMode} onChange={(e) => setAnswerMode(e.target.value)} className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm text-foreground" aria-describedby="llm-answer-h">
+                <option value="structured">Structured: facts first, no extra call</option>
+                <option value="natural">Natural: the model drafts the answer</option>
+              </select>
+              <p id="llm-answer-h" className="mt-1 text-xs text-muted-foreground">Used by the older query route. Chat always labels who wrote its text.</p>
+            </div>
+            <label className="flex items-start gap-2 self-end pb-1 text-sm">
+              <input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={reasoning} onChange={(e) => setReasoning(e.target.checked)} />
+              <span>Reasoning<span className="block text-xs text-muted-foreground">For models that think first. Costs more.</span></span>
+            </label>
           </div>
-          <label className="flex items-start gap-2 self-end pb-1 text-sm">
-            <input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={reasoning} onChange={(e) => setReasoning(e.target.checked)} />
-            <span>Reasoning<span className="block text-xs text-muted-foreground">For models that think first. Costs more.</span></span>
-          </label>
-        </div>
+          <details className="rounded-md border px-3 py-2" open={Boolean(intentModel || answerModel)}>
+            <summary className="cursor-pointer text-sm font-medium">Advanced</summary>
+            <p className="mt-1 text-xs text-muted-foreground">Optional faster models for understanding or phrasing. Leave blank to use the main model.</p>
+            <div className="mt-2 grid gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="llm-intent-model" className="text-xs font-medium">Intent model</label>
+                <Input id="llm-intent-model" value={intentModel} onChange={(e) => setIntentModel(e.target.value)} placeholder="Same as Model" autoComplete="off" spellCheck={false} />
+              </div>
+              <div>
+                <label htmlFor="llm-answer-model" className="text-xs font-medium">Answer model</label>
+                <Input id="llm-answer-model" value={answerModel} onChange={(e) => setAnswerModel(e.target.value)} placeholder="Same as Model" autoComplete="off" spellCheck={false} />
+              </div>
+            </div>
+          </details>
+        </>
       )}
 
       <div className="flex flex-wrap gap-2">

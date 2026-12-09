@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
-import { Outlet, useLocation, useNavigate } from 'react-router'
-import { Maximize2, MessageSquare, Minimize2, PanelRight, Plus, X } from 'lucide-react'
+import { Link, Outlet, useLocation, useNavigate } from 'react-router'
+import { Maximize2, MessageSquare, Minimize2, Moon, PanelLeft, PanelRight, Plus, Sun, X } from 'lucide-react'
+import { useSettings } from '@/api/settings'
 import { ArtifactPanel } from '@/components/artifacts/artifact-panel'
 import { Button } from '@/components/ui/button'
 import { CommandPalette } from '@/components/command-palette'
@@ -10,7 +11,18 @@ import { TaxonomiesSheet } from '@/components/taxonomies-sheet'
 import { ThreadList } from '@/components/thread-list'
 import { useWorkspace, WorkspaceProvider } from '@/components/workspace'
 import { HealthProvider } from '@/hooks/use-health'
+import { useTheme } from '@/hooks/use-theme'
 import { cn, RAIL_ITEM } from '@/lib/utils'
+
+const RAIL_KEY = 'ta.rail'
+
+function railShownAtStart() {
+  try {
+    return localStorage.getItem(RAIL_KEY) !== 'hidden'
+  } catch {
+    return true
+  }
+}
 
 const MIN = 280
 const MAX = 1600
@@ -146,7 +158,7 @@ function CanvasPanel({ panelRef, onClose }: { panelRef: RefObject<HTMLElement | 
   )
 }
 
-function Rail() {
+function Rail({ hidden }: { hidden: boolean }) {
   const { newChat, setChatOpen } = useWorkspace()
   const navigate = useNavigate()
   const { pathname } = useLocation()
@@ -156,7 +168,7 @@ function Rail() {
   const current = match ? decodeURIComponent(match[1]) : null
 
   return (
-    <aside aria-label="Rail" className="flex w-14 shrink-0 flex-col gap-0.5 border-r px-2 py-3 xl:w-52">
+    <aside aria-label="Rail" hidden={hidden} className="flex w-14 shrink-0 flex-col gap-0.5 border-r px-2 py-3 xl:w-52">
       <Brand />
       <button type="button" onClick={newChat} className={RAIL_ITEM} title="New chat (⌘N)" aria-keyshortcuts="Meta+N Control+N">
         <Plus className="size-4 shrink-0" aria-hidden />
@@ -196,6 +208,18 @@ function Shell() {
   const canvasRef = useRef<HTMLElement>(null)
   const opener = useRef<Element | null>(null)
   const wasOpen = useRef(canvasOpen)
+  const { theme, toggle: toggleTheme } = useTheme()
+  const { mock } = useSettings()
+  const [railOpen, setRailOpen] = useState(railShownAtStart)
+
+  function toggleRail() {
+    setRailOpen(!railOpen)
+    try {
+      localStorage.setItem(RAIL_KEY, railOpen ? 'hidden' : 'shown')
+    } catch {
+      /* not persisted */
+    }
+  }
 
   // Ctrl/Cmd + \ toggles the canvas; Ctrl/Cmd + N starts a new chat.
   useEffect(() => {
@@ -238,7 +262,8 @@ function Shell() {
         Skip to main content
       </a>
       <div className="flex h-svh overflow-hidden bg-background text-foreground">
-        <Rail />
+        {/* Hidden, not unmounted: the rail owns the search shortcut. */}
+        <Rail hidden={!railOpen} />
         <div className="relative flex min-w-0 flex-1">
           <main
             id="main"
@@ -257,9 +282,20 @@ function Shell() {
                 : 'max-[1000px]:invisible max-[1000px]:-translate-x-[calc(100%+4rem)] max-[1000px]:transition-[translate,visibility]'),
             )}
           >
-            <header className="flex h-12 shrink-0 items-center gap-2 border-b pl-5 pr-3">
+            <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
+              <Button variant="ghost" size="icon-sm" aria-label="Toggle sidebar" title={railOpen ? 'Hide sidebar' : 'Show sidebar'} aria-pressed={railOpen} onClick={toggleRail}>
+                <PanelLeft aria-hidden />
+              </Button>
               <p className="min-w-0 flex-1 truncate font-semibold">{onChat ? title || 'New chat' : ''}</p>
+              {mock && (
+                <Link to="/settings" className="shrink-0 rounded border border-foreground/40 px-1.5 py-0.5 text-xs font-medium" title="Answers are recorded examples, not real. Change this in Settings.">
+                  Sample data
+                </Link>
+              )}
               <HealthChip />
+              <Button variant="ghost" size="icon-sm" aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} title={theme === 'dark' ? 'Light theme' : 'Dark theme'} onClick={toggleTheme}>
+                {theme === 'dark' ? <Sun aria-hidden /> : <Moon aria-hidden />}
+              </Button>
               <Button
                 ref={toggleRef}
                 variant="ghost"

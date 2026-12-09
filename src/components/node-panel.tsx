@@ -46,17 +46,17 @@ export function NodePanel({ node, graph, onClose, onSelect, onExpand, expanding,
         <h2 className="font-serif text-[21px] font-semibold leading-tight">{node.label}</h2>
         <p className="text-[13px] tabular-nums text-muted-foreground">{count} of {linkCount(graph.edges.length)}</p>
       </div>
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap items-center gap-x-1 gap-y-1">
         {onExpand && (
           <Button size="sm" onClick={onExpand} disabled={expanding}>
             {expanding && <Loader2 className="animate-spin" aria-hidden />} Expand from here
           </Button>
         )}
-        <Button size="sm" variant="outline" onClick={() => requestComposer(`path from ${node.label} to `)}>Path from here</Button>
-        <Button size="sm" variant="outline" onClick={() => requestComposer(`/successors ${node.id}`, true)}>What comes next</Button>
-        <Button size="sm" variant="outline" onClick={() => requestComposer(`/predecessors ${node.id}`, true)}>What comes before</Button>
-        <Button size="sm" variant="outline" onClick={() => requestComposer(`tell me about ${node.label}`, false, { nodeId: node.id, label: node.label })}>Ask about this</Button>
-        <Button size="sm" variant="outline" onClick={() => void copyLink()}>Copy link</Button>
+        <Button size="sm" variant="ghost" onClick={() => requestComposer(`path from ${node.label} to `)}>Path from here</Button>
+        <Button size="sm" variant="ghost" onClick={() => requestComposer(`/successors ${node.id}`, true)}>What comes next</Button>
+        <Button size="sm" variant="ghost" onClick={() => requestComposer(`/predecessors ${node.id}`, true)}>What comes before</Button>
+        <Button size="sm" variant="ghost" onClick={() => requestComposer(`tell me about ${node.label}`, false, { nodeId: node.id, label: node.label })}>Ask about this</Button>
+        <Button size="sm" variant="ghost" onClick={() => void copyLink()}>Copy link</Button>
         <NodeLink id={node.id} label={node.label} className="inline-flex h-7 items-center rounded-md px-1.5 text-[0.8rem] font-medium underline underline-offset-2 hover:bg-muted">
           Open node card
         </NodeLink>

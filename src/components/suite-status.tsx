@@ -1,6 +1,6 @@
 import { DisambiguationPicker, type Candidate } from '@/components/disambiguation-picker'
 import { useWorkspace } from '@/components/workspace'
-import { suiteLabel, warningLabel } from '@/lib/suites'
+import { suiteLabel, warningLabels } from '@/lib/suites'
 
 export interface SuiteState {
   status: string
@@ -47,7 +47,7 @@ export function SuiteStatus({ suites, onPick, onChangeScope }: Props & { onChang
               />
             ) : null}
             {s.status === 'not_found' && <p className="text-sm text-muted-foreground">Nothing in {suiteLabel(name)} matches this.</p>}
-            {notes.length > 0 && <p className="text-xs text-muted-foreground">{suiteLabel(name)}: {notes.map(warningLabel).join('; ')}</p>}
+            {warningLabels(notes).length > 0 && <p className="text-xs text-muted-foreground">{suiteLabel(name)}: {warningLabels(notes).join('; ')}</p>}
           </div>
         )
       })}

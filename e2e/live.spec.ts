@@ -6,7 +6,7 @@ import { strFromU8, unzipSync } from 'three/examples/jsm/libs/fflate.module.js'
 
 // The canvas UI against the real API: TA_LIVE=1 npx playwright test -c playwright.live.config.ts
 // Needs TA_JOBS_ENABLED=1 (see README). Only the "plain chat" test may call the model.
-test.skip(!process.env.TA_LIVE, 'live API only')
+test.skip(!process.env.TA_LIVE || !!process.env.TA_LIVE_PROFILES, 'live API without profiles only')
 
 const API = process.env.VITE_TA_API_URL ?? 'http://127.0.0.1:8000'
 const SAMPLE = process.env.TA_SAMPLE_XLSX ?? resolve(process.cwd(), '../docs/plans/samples/sample-curriculum.xlsx')
@@ -116,7 +116,13 @@ test('commands open canvas tabs: map, path, flows, market list, node card; expor
   expect(csv.suggestedFilename()).toBe('map-use-object-oriented-programming.csv')
   expect((await readFile(await csv.path(), 'utf8')).trim().split('\r\n').length).toBeGreaterThan(1)
 
-  // The API returns a drawable result for this phrasing (roadmap); "path from X to Y" is text only.
+  // A plain path question (the Path chip's wording) opens the tab with the gap and routes.
+  await send(page, 'path from web developer to software developer')
+  await expect(tabs(page).filter({ hasText: /^Path: web developer to software developer$/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(canvas(page).getByRole('tab', { name: 'Gap' })).toBeVisible()
+  await expect(log(page)).not.toContainText('ranked:')
+
+  // The roadmap phrasing fills the same tab's learning order.
   await send(page, 'what is the learning order from web developer to software developer?')
   await expect(tabs(page).filter({ hasText: /^Path: web developer to software developer$/ })).toHaveAttribute('aria-selected', 'true')
   const order = canvas(page).getByRole('group', { name: 'Learning order from web developer to software developer' })
@@ -169,6 +175,7 @@ test('tag the sample curriculum: decide, save, and open the tagged copy', async 
   await page.goto('/')
   await expect(page.getByRole('button', { name: 'Attach a file' })).toBeVisible()
   await page.getByTestId('attach-input').setInputFiles(SAMPLE)
+  await page.getByTestId('attachment').getByRole('button', { name: 'Tag against taxonomies' }).click()
   await expect(tabs(page).filter({ hasText: /^Tagging: sample-curriculum\.xlsx$/ })).toHaveAttribute('aria-selected', 'true', { timeout: 60_000 })
   await expect(canvas(page).getByTestId('tag-meta')).toContainText('8 rows tagged against', { timeout: 150_000 })
   await shot(page, 'tag-table')

@@ -26,7 +26,6 @@ const SENTENCE: Record<StageMode, string> = {
   map: 'Size shows how connected a node is. Each ring is one step from the start.',
   market: 'Size shows how connected a node is. Your items are on the outer ring; what connects them is inside.',
 }
-const PANEL = 288
 
 interface Props {
   graph: Graph
@@ -95,6 +94,9 @@ export function Stage3D({ graph, mode, memo, selectedId, onSelect, head, onExpan
     })
 
   const showList = failed || listOpen
+  // With the list and the details both open, each gets narrower so the graph keeps room between them.
+  const tight = showList && node !== null
+  const clearDetails = tight ? 'right-[16rem]' : 'right-[19rem]'
   const box = 'pointer-events-auto rounded-[10px] border bg-card/90'
 
   return (
@@ -119,8 +121,8 @@ export function Stage3D({ graph, mode, memo, selectedId, onSelect, head, onExpan
               focus={focus}
               hidden={hidden}
               turning={turning}
-              insetLeft={listOpen ? 272 : 0}
-              insetRight={node ? PANEL : 0}
+              insetLeft={listOpen ? (tight ? 208 : 272) : 0}
+              insetRight={node ? (tight ? 240 : 288) : 0}
               onSelect={(id) => {
                 // A click on empty space leaves focus; in "Whole map" the panel stays.
                 if (id || focus) choose(id)
@@ -131,7 +133,7 @@ export function Stage3D({ graph, mode, memo, selectedId, onSelect, head, onExpan
         </div>
       )}
 
-      <div className={cn('pointer-events-none absolute bottom-4 left-4 top-4 flex flex-col items-start gap-2', node ? 'right-[19rem]' : 'right-16')}>
+      <div className={cn('pointer-events-none absolute bottom-4 left-4 top-4 flex flex-col items-start gap-2', node ? clearDetails : 'right-16')}>
         <div className="max-w-xl [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
           {head}
           {failed ? (
@@ -151,7 +153,7 @@ export function Stage3D({ graph, mode, memo, selectedId, onSelect, head, onExpan
           </div>
         )}
         {showList ? (
-          <div className={cn(box, 'flex min-h-0 w-64 flex-1 flex-col bg-card')}>
+          <div className={cn(box, 'flex min-h-0 flex-1 flex-col bg-card', tight ? 'w-48' : 'w-64')}>
             <div className="flex items-center gap-2 py-1 pl-3 pr-1 text-sm font-semibold">
               <span className="flex-1">Nodes</span>
               {!failed && <Button variant="ghost" size="icon-sm" aria-label="Close the list" onClick={() => setListOpen(false)}><X aria-hidden /></Button>}
@@ -167,7 +169,7 @@ export function Stage3D({ graph, mode, memo, selectedId, onSelect, head, onExpan
       </div>
 
       {!failed && (
-        <div role="toolbar" aria-label="Graph view" className={cn('absolute bottom-4 flex flex-col items-stretch gap-0.5 rounded-[9px] border bg-card p-0.5 text-muted-foreground', node ? 'right-[19rem]' : 'right-4')}>
+        <div role="toolbar" aria-label="Graph view" className={cn('absolute bottom-4 flex flex-col items-stretch gap-0.5 rounded-[9px] border bg-card p-0.5 text-muted-foreground', node ? clearDetails : 'right-4')}>
           <Button size="sm" variant="ghost" aria-pressed={listOpen} onClick={() => setListOpen((o) => !o)} className="aria-pressed:bg-muted aria-pressed:text-foreground">Nodes</Button>
           <Button size="sm" variant="ghost" title="Remove pins and lay the graph out again" onClick={() => handle.current?.tidy()}>Tidy</Button>
           {!stillness && (
@@ -194,7 +196,7 @@ export function Stage3D({ graph, mode, memo, selectedId, onSelect, head, onExpan
       )}
 
       {node && (
-        <div className="details-in absolute inset-y-0 right-0 w-72 overflow-y-auto border-l bg-background">
+        <div className={cn('details-in absolute inset-y-0 right-0 overflow-y-auto border-l bg-background', tight ? 'w-60' : 'w-72')}>
           <NodePanel node={node} graph={graph} onClose={() => choose(null)} onSelect={choose} onExpand={onExpand && (() => onExpand(node))} expanding={expanding} note={note} />
         </div>
       )}

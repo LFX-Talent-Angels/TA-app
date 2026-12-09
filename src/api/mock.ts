@@ -9,7 +9,8 @@
 //  - "chef" as the start/from/skill returns an ambiguous suite, to demo the picker.
 import { ApiError } from './errors'
 import { getProfile } from './profile'
-import type { ChatRequest, Fact, Me, Profile, SessionInfo, ChatResponse, DiscoverRequest, LlmSettings, LlmSettingsIn, MapRequest, MapResponse, NodeRef, PathfindRequest, PathfindResponse, QueryRequest, JobState, QueryResponse, SuccessorsRequest, SuccessorsResponse, TagDecision, TagDecisionResult, TagFileKind, TagFiles, TagRow, TagUpload } from './types'
+import { listItems, readText } from '@/lib/tagging'
+import type { AttachmentInfo, ChatRequest, Fact, Me, Profile, SessionInfo, ChatResponse, DiscoverRequest, LlmSettings, LlmSettingsIn, MapRequest, MapResponse, NodeRef, PathfindRequest, PathfindResponse, QueryRequest, JobState, QueryResponse, SuccessorsRequest, SuccessorsResponse, TagDecision, TagDecisionResult, TagFileKind, TagFiles, TagRow, TagUpload } from './types'
 
 const MOCK_SESSION = 'mock-session'
 
@@ -83,6 +84,8 @@ async function chatReply(text: string): Promise<ChatResponse> {
     if (name === 'discover' || name === 'tag') return { ...base, kind: 'command', text: 'That reads a file on the server, so it is off in sample data.' }
     return { ...base, kind: 'command', text: `${t.split(' ')[0]} isn't a command. /help lists the ones I know.` }
   }
+  // A greeting must not come back as a list of jobs.
+  if (/^(hi|hello|hey)\b[\s!.]*$/i.test(t)) return { ...base, usage: null, text: 'Hello. This is sample data: only a few recorded examples work, such as “chef” or /map use object-oriented programming. For real answers, start the engine and turn sample data off.' }
   // The plain-language phrases the kernel routes to a capability without a slash command.
   const path = /^(?:path|roadmap) from (.+?) to (.+)$/i.exec(t)
   if (path && !/chef/i.test(t)) {
@@ -177,6 +180,26 @@ async function decide(sent: TagDecision[]): Promise<TagDecisionResult> {
     p.rebuild = newJob()
   }
   return { applied, warnings, unapplied, rows: structuredClone([...touched]), job: applied ? { id: p.rebuild, status: 'running', capability: 'tag' } : null }
+}
+
+/** The server's file sorting, roughly: enough for the sample screens. */
+async function parseAttachment(url: string, body: Blob): Promise<AttachmentInfo> {
+  const filename = new URLSearchParams(url.split('?')[1]).get('filename') ?? ''
+  const table = (rows: number): AttachmentInfo => ({ filename, kind: 'table', rows, has_related_to: false, items: [], notes: [] })
+  const list = (items: AttachmentInfo['items']): AttachmentInfo => ({ filename, kind: 'list', rows: items.length, has_related_to: items.some((i) => i.related_to?.length), items, notes: [] })
+  if (/\.(xlsx|json)$/i.test(filename)) return table(8)
+  if (!/\.(txt|csv)$/i.test(filename)) throw new ApiError(422, 'Upload a .txt, .csv, .xlsx or .json file.')
+  const text = await readText(body)
+  const [head, ...rest] = text.split(/\r?\n/).filter((l) => l.trim())
+  const columns = (head ?? '').toLowerCase().split(',').map((c) => c.trim())
+  if (/\.csv$/i.test(filename) && columns.includes('item')) {
+    const [at, related] = [columns.indexOf('item'), columns.indexOf('related_to')]
+    return list(rest.map((l) => l.split(',')).map((c) => ({ item: c[at], related_to: (c[related] ?? '').split(';').map((x) => x.trim()).filter(Boolean) })))
+  }
+  const lines = listItems(filename, text)
+  if (!lines) return table(rest.length)
+  if (!lines.length) throw new ApiError(422, 'There is nothing in this file.')
+  return list(lines.map((item) => ({ item })))
 }
 
 async function tagRoutes(method: string, url: string, body: unknown): Promise<unknown> {
@@ -288,6 +311,7 @@ function profileRoutes(method: string, path: string, body: unknown): unknown {
 
 export async function mockResponse(method: string, path: string, body?: unknown): Promise<unknown> {
   const key = `${method} ${path}`
+  if (method === 'POST' && path.startsWith('/v1/capabilities/discover/parse')) return parseAttachment(path, body as Blob)
   if (path.startsWith('/v1/tag/projects')) return tagRoutes(method, path, body)
   if (path === '/v1/profiles' || path.startsWith('/v1/profiles/') || path === '/v1/me' || path.startsWith('/v1/me/') || (method === 'GET' && path === '/v1/sessions')) {
     return profileRoutes(method, path, body)
@@ -348,7 +372,19 @@ export async function mockResponse(method: string, path: string, body?: unknown)
     const b = body as LlmSettingsIn
     const cur = await llmSettings()
     const model = b.model || cur.providers.find((p) => p.id === b.provider)?.default_model || ''
-    llmMock = { ...cur, current: { provider: b.provider === 'none' ? 'none' : 'litellm', preset: b.provider, model, answer_mode: b.answer_mode ?? cur.current.answer_mode, reasoning: b.reasoning ?? cur.current.reasoning }, saved_file: true }
+    llmMock = {
+      ...cur,
+      current: {
+        provider: b.provider === 'none' ? 'none' : 'litellm',
+        preset: b.provider,
+        model,
+        intent_model: b.intent_model ?? cur.current.intent_model ?? '',
+        answer_model: b.answer_model ?? cur.current.answer_model ?? '',
+        answer_mode: b.answer_mode ?? cur.current.answer_mode,
+        reasoning: b.reasoning ?? cur.current.reasoning,
+      },
+      saved_file: true,
+    }
     return { ...llmMock, warnings: [] }
   }
   if (key === 'DELETE /v1/settings/llm') {
