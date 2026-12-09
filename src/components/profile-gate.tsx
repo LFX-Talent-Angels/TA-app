@@ -7,6 +7,7 @@ import type { Profile } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAsync } from '@/hooks/use-async'
+import { cn } from '@/lib/utils'
 
 interface Profiles {
   /** "local": the server keeps one memory per profile. "none": one shared memory, no profiles. */
@@ -23,7 +24,7 @@ export const initial = (name: string) => (name.trim()[0] ?? '?').toUpperCase()
 
 export function Avatar({ name, className = '' }: { name: string; className?: string }) {
   return (
-    <span aria-hidden className={`inline-flex size-8 items-center justify-center rounded-full bg-primary font-heading font-semibold text-primary-foreground ${className}`}>
+    <span aria-hidden className={cn('inline-flex size-8 shrink-0 items-center justify-center rounded-full border bg-muted font-semibold text-foreground', className)}>
       {initial(name)}
     </span>
   )

@@ -1,6 +1,5 @@
+import { ALL_SUITES } from '@/lib/scope'
 import { suiteLabel } from '@/lib/suites'
-
-export const ALL_SUITES = ['esco', 'onet', 'sfia', 'bls', 'jobtech']
 
 /** Which taxonomies to search. All checked means "no filter". */
 export function SuiteCheckboxes({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
@@ -21,6 +20,3 @@ export function SuiteCheckboxes({ value, onChange }: { value: string[]; onChange
     </fieldset>
   )
 }
-
-/** `null` (omit the filter) when all or none are checked. */
-export const suitesParam = (v: string[]) => (v.length === 0 || v.length === ALL_SUITES.length ? null : v)

@@ -13,10 +13,10 @@ export function KindLegend({ kinds }: { kinds: string[] }) {
   const cats = new Map<KindCategory, Set<string>>()
   for (const k of kinds) cats.set(kindCategory(k), (cats.get(kindCategory(k)) ?? new Set()).add(k))
   return (
-    <ul aria-label="Node colours" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+    <ul aria-label="Node colours" className="space-y-0.5 text-[13px]">
       {(Object.keys(META) as KindCategory[]).filter((c) => cats.has(c)).map((c) => (
         <li key={c} className="flex items-center gap-1.5">
-          <span aria-hidden className={`size-3 rounded-full ${META[c].swatch}`} />
+          <span aria-hidden className={`size-2.5 shrink-0 rounded-full ${META[c].swatch}`} />
           {c === 'other' ? `Other (${[...cats.get(c)!].join(', ')})` : META[c].name}
         </li>
       ))}

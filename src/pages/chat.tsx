@@ -1,21 +1,22 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import ReactMarkdown from 'react-markdown'
-import { useSearchParams } from 'react-router'
-import { ArrowRight, Loader2, Plus, RotateCw, Send, Square, Trash2 } from 'lucide-react'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
+import { ArrowUp, RotateCw, Square, X } from 'lucide-react'
 import { api } from '@/api/client'
 import type { ChatResponse, CommandInfo } from '@/api/types'
-import { ChatOutput } from '@/components/chat-output'
+import { SummaryCard } from '@/components/artifacts/summary-card'
 import type { Candidate } from '@/components/disambiguation-picker'
+import { CanvasScope } from '@/components/node-link'
 import { ModelDialog } from '@/components/model-settings'
 import { SuiteResults } from '@/components/suite-results'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { useProfiles } from '@/components/profile-gate'
-import { ThreadList } from '@/components/thread-list'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { useWorkspace } from '@/components/workspace'
 import { useHealth } from '@/hooks/use-health'
+import { artifacts, fromTurn } from '@/lib/artifacts'
 import { suiteLabel } from '@/lib/suites'
+import { cn } from '@/lib/utils'
 
 interface Turn {
   id: number
@@ -26,13 +27,27 @@ interface Turn {
   status: 'pending' | 'done' | 'error'
   response?: ChatResponse
   error?: string
+  /** The artifact this turn opened or updated, if any. */
+  artifactId?: string
 }
 
 const EXAMPLES = [
-  'chef',
-  'compare web developer and software developer in ESCO',
-  'what is the pay and outlook for software developers in BLS?',
-  'path from nurse to midwife in ESCO',
+  { title: 'chef', text: 'chef', blurb: 'One name, all five taxonomies, and a card with the published facts.' },
+  { title: 'Compare two roles', text: 'compare web developer and software developer in ESCO', blurb: 'See how two occupations differ in one taxonomy.' },
+  { title: 'Pay and outlook', text: 'what is the pay and outlook for software developers in BLS?', blurb: 'Median wage, projected growth and openings, with the source.' },
+  { title: 'From one job to another', text: 'path from nurse to midwife in ESCO', blurb: 'The skill gap, the routes between them and a learning order.' },
+  { title: 'Map a skill', text: '/map object-oriented programming', blurb: 'What surrounds it in the graph, node by node.' },
+  { title: 'What comes next', text: '/successors marketing principles', blurb: 'What a skill leads to, with the taxonomy’s word kept apart from ours.' },
+]
+
+/** `text: null` leaves the composer alone: the chip only explains what is not here yet. */
+const CHIPS: { label: string; text: string | null; caret?: number; hint?: string }[] = [
+  { label: 'Map', text: '/map  --depth 2', caret: '/map '.length },
+  { label: 'Path', text: 'path from  to ', caret: 'path from '.length },
+  { label: 'What comes next', text: '/successors ' },
+  { label: 'What comes before', text: '/predecessors ' },
+  { label: 'Market list', text: 'connect these: ', hint: 'Paste your list, separated by commas. Attaching a file comes in a later phase.' },
+  { label: 'Tag', text: null, hint: 'Tagging needs a file. Attaching comes in a later phase.' },
 ]
 
 function Pending() {
@@ -42,105 +57,204 @@ function Pending() {
     return () => clearInterval(t)
   }, [])
   return (
-    <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-      <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />
-      Working{secs >= 4 ? `. Still going (${secs} s); some commands take a while` : '…'}
-    </p>
+    <div className="space-y-2">
+      <div className="progress-line" aria-hidden />
+      <p role="status" className="text-sm text-muted-foreground">
+        Working{secs >= 4 ? `. Still going (${secs} s); some commands take a while` : '…'}
+      </p>
+    </div>
   )
 }
 
+/** What the turn cost, behind a small `?`. */
 function Usage({ r }: { r: ChatResponse }) {
   if (!r.usage) return null
   const g = r.usage.gen_ai as { calls?: number }
   const cost = r.usage.cost_usd as { total?: number }
   return (
-    <details className="text-xs text-muted-foreground">
-      <summary className="cursor-pointer select-none">Usage</summary>
-      <p className="mt-1">
-        {g.calls ?? 0} model calls {'·'} {r.usage.graph.queries} graph queries in {r.usage.graph.total_ms} ms
-        {typeof cost.total === 'number' ? ` · cost $${cost.total.toFixed(4)}` : ''}
-      </p>
-    </details>
+    <Popover>
+      <PopoverTrigger aria-label="Usage for this answer" className="ml-auto size-5 shrink-0 rounded-full text-xs hover:bg-muted hover:text-foreground aria-expanded:bg-muted">?</PopoverTrigger>
+      <PopoverContent align="end" className="w-64 text-[13px]">
+        {g.calls ?? 0} model calls, {r.usage.graph.queries} graph queries in {Math.round(r.usage.graph.total_ms)} ms
+        {typeof cost.total === 'number' ? `, cost $${cost.total.toFixed(4)}` : ''}.
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+/** The taxonomies a reply read from: the ones that returned nodes, or that the capability searched. */
+function sourceText(r: ChatResponse): string {
+  const out = (r.output ?? {}) as { suites?: Record<string, { status?: string }> }
+  const searched = Object.entries(out.suites ?? {}).filter(([, s]) => !/^(not_searched|not_found|error)/.test(s.status ?? '')).map(([name]) => name)
+  const ids = [...new Set([...r.results.filter((x) => x.nodes.length > 0).map((x) => x.suite), ...searched])]
+  return ids.length ? `From ${ids.map(suiteLabel).join(', ')}` : 'From the graph'
+}
+
+/** The mark in the left margin: where the text beside it came from. */
+function SourceMark({ model }: { model: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" className="absolute left-0 top-0.5 size-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      {model ? <path d="M4 20l4-1 11-11-3-3L5 16z" /> : (<><circle cx="12" cy="12" r="3" /><circle cx="12" cy="12" r="8" strokeDasharray="2 3" /></>)}
+    </svg>
   )
 }
 
 /** Markdown from the server, drawn without raw HTML (react-markdown escapes it). */
-function Markdown({ text }: { text: string }) {
+function Markdown({ text, reading }: { text: string; reading: boolean }) {
   return (
-    <div className="space-y-2 text-pretty leading-relaxed [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5">
-      <ReactMarkdown components={{ a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer" className="underline underline-offset-2">{children}</a> }}>{text}</ReactMarkdown>
+    <div className={cn('max-w-[68ch] space-y-2 text-pretty [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5', reading ? 'font-serif text-base leading-[1.55]' : 'text-sm leading-relaxed')}>
+      <ReactMarkdown components={{ a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer" className="text-primary underline underline-offset-2">{children}</a> }}>{text}</ReactMarkdown>
     </div>
   )
 }
 
-function Answer({ turn, onPick, onSend, busy, last }: { turn: Turn; onPick: (c: Candidate) => void; onSend: (t: string) => void; busy: boolean; last: boolean }) {
+function Answer({ turn, onPick, onSend, busy, last, artifactId }: { turn: Turn; onPick: (c: Candidate) => void; onSend: (t: string) => void; busy: boolean; last: boolean; artifactId?: string }) {
   const { health } = useHealth()
   const r = turn.response
-  const text = r?.text ?? ''
+  if (!r) return null
   // The model only wrote this text if one is configured and this turn actually called it.
-  const modelWritten = r?.kind === 'chat' && (health?.llm_provider ?? 'none') !== 'none' && Number((r.usage?.gen_ai as { calls?: number } | undefined)?.calls ?? 0) > 0
-  const label = r?.kind === 'command' ? null : modelWritten ? 'Written by the model' : 'From the graph'
+  const modelWritten = r.kind === 'chat' && (health?.llm_provider ?? 'none') !== 'none' && Number((r.usage?.gen_ai as { calls?: number } | undefined)?.calls ?? 0) > 0
+  const label = r.kind === 'command' ? null : modelWritten ? 'Written by the model' : sourceText(r)
 
   return (
-    <div className="space-y-3 rounded-lg border bg-card p-4">
-      {r?.capability && r.kind !== 'command' && (
-        <ol aria-label="Steps taken" className="flex flex-wrap items-center gap-1">
-          <li><Badge variant="outline">{r.capability}</Badge></li>
-          {r.kind === 'capability' && <li className="flex items-center gap-1"><ArrowRight className="size-3 text-muted-foreground" aria-hidden /><Badge variant="outline">no model call</Badge></li>}
-        </ol>
-      )}
-      <div>
-        {label && <Badge variant={modelWritten ? 'secondary' : 'outline'} className="mb-1.5">{label}</Badge>}
-        {text && <Markdown text={text} />}
-      </div>
-      {r?.output && <ChatOutput capability={r.capability} output={r.output} files={r.files} />}
-      {r && r.results.length > 0 && <SuiteResults results={r.results} onPick={onPick} disabled={busy} />}
-      {r && r.pending === 'choice' && <p className="text-xs text-muted-foreground">Pick by typing its number, as in the terminal.</p>}
-      {last && r && r.pending === 'confirm' && (
-        <div className="flex gap-2">
-          <Button size="sm" onClick={() => onSend('yes')} disabled={busy}>Yes, start</Button>
-          <Button size="sm" variant="outline" onClick={() => onSend('no')} disabled={busy}>No, cancel</Button>
+    <div className="relative space-y-2.5 pl-6.5">
+      {(label || r.usage) && (
+        <div className="flex min-h-5 items-center gap-2 text-xs text-muted-foreground">
+          {label && <><SourceMark model={modelWritten} /><span>{label}</span></>}
+          <Usage r={r} />
         </div>
       )}
-      {r && <Usage r={r} />}
+      {r.text && (
+        <div className={cn(modelWritten && '-ml-3.5 border-l-2 border-dotted border-muted-foreground pl-3')}>
+          <Markdown text={r.text} reading={r.kind !== 'command'} />
+        </div>
+      )}
+      {artifactId && <SummaryCard id={artifactId} />}
+      {r.results.length > 0 && <SuiteResults results={r.results} onPick={onPick} disabled={busy} />}
+      {r.pending === 'choice' && <p className="text-xs text-muted-foreground">Pick by typing its number, as in the terminal.</p>}
+      {last && r.pending === 'confirm' && (
+        <div className="flex gap-2">
+          <Button size="sm" variant="outline" onClick={() => onSend('yes')} disabled={busy}>Yes, start</Button>
+          <Button size="sm" variant="ghost" onClick={() => onSend('no')} disabled={busy}>No, cancel</Button>
+        </div>
+      )}
     </div>
   )
 }
 
-function ChatView({ onTurn }: { onTurn: () => void }) {
-  const [params, setParams] = useSearchParams()
-  const session = params.get('session')
+function Landing({ onPick }: { onPick: (text: string) => void }) {
+  return (
+    <section aria-labelledby="promise" className="space-y-5">
+      <div className="space-y-2">
+        <h1 id="promise" className="text-balance font-serif text-[28px] font-semibold leading-tight">Ask about any job or skill. Every answer cites its source.</h1>
+        <p className="text-sm text-muted-foreground">Type <kbd className="rounded border px-1.5 text-xs">/</kbd> for commands, or start with one of these.</p>
+      </div>
+      <ul aria-label="Examples" className="divide-y border-y">
+        {EXAMPLES.map((e) => (
+          <li key={e.text}>
+            <button type="button" onClick={() => onPick(e.text)} className="block w-full px-1 py-2.5 text-left hover:bg-muted">
+              <span className="block text-xs text-muted-foreground">{e.title}</span>
+              <span className="block font-serif text-base">{e.text}</span>
+              <span className="block text-[13px] text-muted-foreground">{e.blurb}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function ChatView({ sessionId, initialDraft, deepLink }: { sessionId: string | null; initialDraft: string; deepLink: string }) {
+  const navigate = useNavigate()
+  const { refreshThreads, newChatVersion, openCanvas, composerRequest, composerDone, setTitle } = useWorkspace()
   const [turns, setTurns] = useState<Turn[]>([])
-  const [draft, setDraft] = useState(params.get('q') ?? '')
-  const [confirmErase, setConfirmErase] = useState(false)
-  const [eraseError, setEraseError] = useState<string | null>(null)
+  const [draft, setDraft] = useState(initialDraft)
+  const [loadingTurns, setLoadingTurns] = useState(false)
   const [dialog, setDialog] = useState<'login' | 'model_pick' | null>(null)
   const [cmds, setCmds] = useState<CommandInfo[]>([])
   const [active, setActive] = useState(0)
   const [dismissed, setDismissed] = useState(false)
+  const [chipHint, setChipHint] = useState<string | null>(null)
+  const [contextPill, setContextPill] = useState<{ nodeId: string; label: string } | null>(null)
   const nextId = useRef(1)
   const endRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
   const cmdsLoaded = useRef(false)
+  /** The conversation whose turns are on screen. null means a new chat. */
+  const shownFor = useRef<string | null>(null)
+  const prefilled = useRef(initialDraft)
+  const lastNewChat = useRef(newChatVersion)
+  const activeSession = useRef<string | null>(sessionId)
+  const composerSeqSeen = useRef(0)
+  const deepLinkedFor = useRef<string | null | undefined>(undefined)
   const busy = turns.some((t) => t.status === 'pending')
 
-  // Reopen an existing session: load its turns once.
+  // A deep link (?a=<artifactId>) opens that tab once the conversation it belongs to is on
+  // screen. Runs at most once per sessionId; unknown ids are ignored.
+  function applyDeepLink(forSessionId: string | null) {
+    if (deepLinkedFor.current === forSessionId) return
+    deepLinkedFor.current = forSessionId
+    if (!deepLink) return
+    if (!artifacts.getSnapshot().all.some((a) => a.id === deepLink)) return
+    artifacts.activate(deepLink)
+    openCanvas({ focus: false })
+  }
+
+  // The URL decides which conversation is on screen.
   useEffect(() => {
-    if (!session) return
+    activeSession.current = sessionId
+    if (shownFor.current === sessionId) return
+    shownFor.current = sessionId
+    if (sessionId === null) {
+      artifacts.bindSession(null)
+      setTurns([])
+      applyDeepLink(null)
+      return
+    }
     let live = true
-    api.chatTurns(session).then(
+    let done = false
+    setLoadingTurns(true)
+    api.chatTurns(sessionId).then(
       (log) => {
         if (!live) return
+        done = true
+        artifacts.bindSession(sessionId, log.map((t) => ({ response: t.response })))
         // Every turn, slash commands included, with its full reply so results draw again.
-        setTurns((cur) => (cur.length ? cur : log.map((t) => ({ id: nextId.current++, question: t.text, shown: t.text, status: 'done', response: t.response }))))
+        setTurns(log.map((t, i) => ({ id: nextId.current++, question: t.text, shown: t.text, status: 'done' as const, response: t.response, artifactId: fromTurn(i, t.response)?.id })))
+        setLoadingTurns(false)
+        if (artifacts.getSnapshot().open.length > 0) openCanvas({ focus: false })
+        applyDeepLink(sessionId)
       },
       (e: unknown) => {
-        if (live) setTurns((cur) => (cur.length ? cur : [{ id: nextId.current++, question: '', shown: 'Reopen conversation', status: 'error', error: e instanceof Error ? e.message : 'Could not load the conversation.' }]))
+        if (!live) return
+        setTurns([{ id: nextId.current++, question: '', shown: 'Reopen conversation', status: 'error', error: e instanceof Error ? e.message : 'Could not load the conversation.' }])
+        setLoadingTurns(false)
       },
     )
-    return () => { live = false }
-    // Only on first mount: later session changes come from this page itself.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+    return () => {
+      live = false
+      if (!done) shownFor.current = null
+    }
+  }, [sessionId, openCanvas])
+
+  // A redirect or a link can bring a prefill with it; only a new chat takes it.
+  useEffect(() => {
+    if (initialDraft === prefilled.current) return
+    prefilled.current = initialDraft
+    if (sessionId === null) setDraft(initialDraft)
+  }, [initialDraft, sessionId])
+
+  // New chat while already on an empty conversation clears the composer.
+  useEffect(() => {
+    if (lastNewChat.current === newChatVersion) return
+    lastNewChat.current = newChatVersion
+    shownFor.current = null
+    prefilled.current = ''
+    setTurns([])
+    setDraft('')
+    setContextPill(null)
+    setChipHint(null)
+  }, [newChatVersion])
 
   // The slash-command list, fetched the first time a line starts with "/".
   useEffect(() => {
@@ -150,6 +264,9 @@ function ChatView({ onTurn }: { onTurn: () => void }) {
   }, [draft])
 
   useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }) }, [turns])
+
+  const firstShown = turns[0]?.shown ?? ''
+  useEffect(() => setTitle(firstShown), [firstShown, setTitle])
 
   const token = draft.startsWith('/') && !/\s/.test(draft) ? draft.slice(1).toLowerCase() : null
   const matches = token === null ? [] : cmds.filter((c) => c.name.startsWith(token))
@@ -163,15 +280,28 @@ function ChatView({ onTurn }: { onTurn: () => void }) {
     setTurns((cur) => [...cur, { id, question, shown, status: 'pending' }])
     try {
       // A conversation exists before its first turn, so Stop has something to stop.
-      let sid = session
+      let sid = activeSession.current
       if (!sid) {
         sid = (await api.createSession()).session_id
-        setParams({ session: sid }, { replace: true })
+        activeSession.current = sid
+        // The route change must not reload the turns we are about to draw.
+        shownFor.current = sid
+        void navigate(`/c/${encodeURIComponent(sid)}`, { replace: true })
+        artifacts.bindSession(sid)
       }
       const response = await api.chat({ text: question, session_id: sid })
-      if (response.session_id !== sid) setParams({ session: response.session_id }, { replace: true })
-      patch(id, { status: 'done', response })
-      onTurn()
+      // The user may have switched conversation while this ran: it is not the one on screen now.
+      if (activeSession.current !== sid) return refreshThreads()
+      if (response.session_id !== sid) {
+        sid = response.session_id
+        activeSession.current = sid
+        shownFor.current = sid
+        void navigate(`/c/${encodeURIComponent(sid)}`, { replace: true })
+      }
+      const a = artifacts.addFromTurn(id, response)
+      patch(id, { status: 'done', response, artifactId: a?.id })
+      if (a) openCanvas({ focus: false })
+      refreshThreads()
       if (response.request) setDialog(response.request)
     } catch (e) {
       patch(id, { status: 'error', error: e instanceof Error ? e.message : 'Something went wrong.' })
@@ -179,23 +309,57 @@ function ChatView({ onTurn }: { onTurn: () => void }) {
   }
 
   function stop() {
-    if (session) void api.cancelChat(session).catch(() => undefined)
+    const sid = activeSession.current
+    if (sid) void api.cancelChat(sid).catch(() => undefined)
   }
 
-  // Esc stops a running turn, like in the terminal.
+  // Esc stops a running turn, like in the terminal. Does not fire when focus mode's own Esc
+  // handler (capture phase) already claimed the key.
   useEffect(() => {
     if (!busy) return
-    const onKey = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') stop() }
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.defaultPrevented) return
+      if (e.key === 'Escape') stop()
+    }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   })
+
+  // A request from elsewhere (a node card's "tell me more", say) fills in or sends the composer.
+  useEffect(() => {
+    if (!composerRequest || composerRequest.seq === composerSeqSeen.current) return
+    composerSeqSeen.current = composerRequest.seq
+    composerDone()
+    const { text, send: shouldSend, context } = composerRequest
+    setDraft(text)
+    setContextPill(context ?? null)
+    requestAnimationFrame(() => {
+      inputRef.current?.focus()
+      inputRef.current?.setSelectionRange(text.length, text.length)
+    })
+    if (shouldSend && !busy) {
+      setDraft('')
+      void send(text)
+    }
+  }, [composerRequest?.seq])
 
   function submit(e: FormEvent) {
     e.preventDefault()
     const q = draft.trim()
     if (!q || busy) return
     setDraft('')
-    void send(q)
+    setContextPill(null)
+    setChipHint(null)
+    // /v1/chat has no context field; it reads a node id as an exact hit, so send that.
+    void send(contextPill && q === `tell me about ${contextPill.label}` ? contextPill.nodeId : q, q)
+  }
+
+  function prefill(text: string, caret = text.length) {
+    setDraft(text)
+    setActive(0)
+    setDismissed(false)
+    inputRef.current?.focus()
+    requestAnimationFrame(() => inputRef.current?.setSelectionRange(caret, caret))
   }
 
   function complete(c: CommandInfo) {
@@ -223,59 +387,21 @@ function ChatView({ onTurn }: { onTurn: () => void }) {
     void send(t.question, t.shown)
   }
 
-  function reset() {
-    setTurns([])
-    setParams({}, { replace: true })
-  }
-
-  async function erase() {
-    if (!session) return
-    try {
-      await api.eraseSession(session)
-      setEraseError(null)
-      setConfirmErase(false)
-      reset()
-      onTurn()
-    } catch (e) {
-      setEraseError(e instanceof Error ? e.message : 'Could not erase the conversation.')
-    }
-  }
+  const empty = turns.length === 0 && !loadingTurns
 
   return (
-    <div className="flex min-h-[calc(100svh-9rem)] flex-col">
-      <header className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-3xl font-semibold">Chat</h1>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={reset} disabled={busy || (!turns.length && !session)}>
-            <Plus aria-hidden /> New conversation
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => setConfirmErase(true)} disabled={!session || busy}>
-            <Trash2 aria-hidden /> Erase
-          </Button>
-        </div>
-      </header>
-
-      <div className="mt-6 flex-1 space-y-6" role="log" aria-live="polite" aria-label="Conversation">
-        {turns.length === 0 && (
-          <div className="max-w-xl">
-            <p className="text-muted-foreground">Ask about a job or skill, or type / for commands. Answers cite the taxonomy nodes they come from.</p>
-            <ul className="mt-4 flex flex-wrap gap-2" aria-label="Example questions">
-              {EXAMPLES.map((ex) => (
-                <li key={ex}>
-                  <Button variant="outline" size="sm" className="h-auto whitespace-normal py-1.5 text-left" onClick={() => void send(ex)}>
-                    {ex}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+    <div className="flex flex-1 flex-col">
+      <CanvasScope>
+      <div role="log" aria-live="polite" aria-label="Conversation" className="flex-1 space-y-6">
+        {loadingTurns && <p role="status" className="text-sm text-muted-foreground">Loading the conversation{'…'}</p>}
+        {empty && sessionId === null && <Landing onPick={prefill} />}
+        {empty && sessionId !== null && <p className="text-muted-foreground">This conversation is empty. Ask something below.</p>}
         {turns.map((t, i) => (
-          <div key={t.id} className="space-y-2">
-            <p className="ml-auto w-fit max-w-[85%] rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground">{t.shown}</p>
+          <div key={t.id} className="msg-in space-y-2">
+            <p className="ml-auto w-fit max-w-[85%] rounded-[10px] rounded-br-sm bg-muted px-3 py-1.5 text-sm">{t.shown}</p>
             {t.status === 'pending' && <Pending />}
             {t.status === 'error' && (
-              <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/50 bg-destructive/5 p-3 text-sm">
+              <div role="alert" className="flex flex-wrap items-center gap-3 border-l-2 border-destructive pl-3 text-sm">
                 <span>{t.error}</span>
                 {t.question && (
                   <Button size="sm" variant="outline" onClick={() => retry(t)} disabled={busy}>
@@ -289,6 +415,7 @@ function ChatView({ onTurn }: { onTurn: () => void }) {
                 turn={t}
                 busy={busy}
                 last={i === turns.length - 1}
+                artifactId={t.artifactId}
                 onSend={(x) => void send(x)}
                 onPick={(c: Candidate) => void send(c.id, `${c.label} (${c.suite ? suiteLabel(c.suite) : c.kind})`)}
               />
@@ -297,89 +424,96 @@ function ChatView({ onTurn }: { onTurn: () => void }) {
         ))}
         <div ref={endRef} />
       </div>
+      </CanvasScope>
 
-      <form onSubmit={submit} className="sticky bottom-0 mt-6 bg-background/95 py-3 backdrop-blur">
-        <div className="relative flex gap-2">
-          {popupOpen && (
-            <ul id="slash-list" role="listbox" aria-label="Commands" className="absolute bottom-full left-0 mb-2 max-h-72 w-full max-w-xl overflow-auto rounded-lg border bg-popover p-1 shadow-md">
-              {matches.map((c, i) => (
-                <li
-                  key={c.name}
-                  id={`slash-${c.name}`}
-                  role="option"
-                  aria-selected={i === active}
-                  onMouseDown={(e) => { e.preventDefault(); complete(c) }}
-                  className={`cursor-pointer rounded-md px-3 py-1.5 text-sm ${i === active ? 'bg-accent' : ''}`}
-                >
-                  <span className="font-medium">/{c.name}</span> <span className="text-muted-foreground">{c.args}</span>
-                  <span className="block text-xs text-muted-foreground">{c.description}</span>
-                </li>
-              ))}
-            </ul>
+      <form onSubmit={submit} className="sticky bottom-0 z-10 -mx-5 mt-6 bg-background px-4 pb-4 pt-2">
+        <div className="space-y-1.5">
+          <ul aria-label="Command templates" className="-ml-0.5 flex flex-wrap gap-0.5">
+            {CHIPS.map((c) => (
+              <li key={c.label}>
+                <button type="button" className="rounded px-1.5 py-0.5 text-[13px] text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => { setChipHint(c.hint ?? null); if (c.text !== null) prefill(c.text, c.caret) }}>{c.label}</button>
+              </li>
+            ))}
+          </ul>
+          {chipHint && <p role="status" className="text-xs text-muted-foreground" data-testid="chip-hint">{chipHint}</p>}
+          {contextPill && (
+            <div className="flex w-fit items-center gap-1.5 text-xs text-muted-foreground" data-testid="context-pill">
+              <span>Context: {contextPill.label}</span>
+              <button type="button" aria-label="Clear context" onClick={() => setContextPill(null)} className="rounded p-0.5 hover:bg-muted">
+                <X className="size-3" aria-hidden />
+              </button>
+            </div>
           )}
-          <label htmlFor="ask" className="sr-only">Ask a question, or type / for commands</label>
-          <Input
-            id="ask"
-            role="combobox"
-            aria-expanded={popupOpen}
-            aria-controls="slash-list"
-            aria-autocomplete="list"
-            aria-activedescendant={popupOpen && matches[active] ? `slash-${matches[active].name}` : undefined}
-            value={draft}
-            onChange={(e) => { setDraft(e.target.value); setActive(0); setDismissed(false) }}
-            onKeyDown={keys}
-            placeholder="Ask about a job or skill, or type / for commands…"
-            autoComplete="off"
-            spellCheck={false}
-            maxLength={1000}
-          />
-          {busy ? (
-            <Button type="button" variant="outline" onClick={stop}>
-              <Square aria-hidden /> Stop
-            </Button>
-          ) : (
-            <Button type="submit" disabled={!draft.trim()}>
-              <Send aria-hidden /> Ask
-            </Button>
-          )}
+          <div className="relative flex items-center gap-1.5 rounded-[10px] border bg-card p-1.5 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-ring">
+            {popupOpen && (
+              <ul id="slash-list" role="listbox" aria-label="Commands" className="absolute bottom-full left-0 mb-2 max-h-72 w-full overflow-auto rounded-lg border bg-popover p-1 shadow-pop">
+                {matches.map((c, i) => (
+                  <li
+                    key={c.name}
+                    id={`slash-${c.name}`}
+                    role="option"
+                    aria-selected={i === active}
+                    onMouseDown={(e) => { e.preventDefault(); complete(c) }}
+                    className={`cursor-pointer rounded-md px-3 py-1.5 text-sm ${i === active ? 'bg-accent' : ''}`}
+                  >
+                    <span className="font-medium">/{c.name}</span> <span className="text-muted-foreground">{c.args}</span>
+                    <span className="block text-xs text-muted-foreground">{c.description}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <label htmlFor="ask" className="sr-only">Ask a question, or type / for commands</label>
+            <Input
+              id="ask"
+              ref={inputRef}
+              role="combobox"
+              aria-expanded={popupOpen}
+              aria-controls="slash-list"
+              aria-autocomplete="list"
+              aria-activedescendant={popupOpen && matches[active] ? `slash-${matches[active].name}` : undefined}
+              value={draft}
+              onChange={(e) => {
+                setDraft(e.target.value)
+                setActive(0)
+                setDismissed(false)
+                if (contextPill && e.target.value !== `tell me about ${contextPill.label}`) setContextPill(null)
+              }}
+              onKeyDown={keys}
+              placeholder="Ask, or type / for commands"
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={1000}
+              className="h-9 border-0 bg-transparent focus-visible:ring-0 focus-visible:outline-none dark:bg-transparent"
+            />
+            {busy ? (
+              <Button type="button" variant="outline" size="icon" onClick={stop} aria-label="Stop" title="Stop (Esc)">
+                <Square aria-hidden />
+              </Button>
+            ) : (
+              <Button type="submit" size="icon" disabled={!draft.trim()} aria-label="Ask" title="Ask">
+                <ArrowUp aria-hidden />
+              </Button>
+            )}
+          </div>
+          {current && <p className="text-xs text-muted-foreground" data-testid="slash-hint"><code>/{current.name} {current.args}</code>: {current.description}</p>}
         </div>
-        {current && <p className="mt-1.5 text-xs text-muted-foreground" data-testid="slash-hint"><code>/{current.name} {current.args}</code> {'—'} {current.description}</p>}
       </form>
 
       <ModelDialog open={dialog !== null} onOpenChange={(o) => !o && setDialog(null)} title={dialog === 'model_pick' ? 'Pick a model' : 'Connect a model'} />
-
-      <Dialog open={confirmErase} onOpenChange={setConfirmErase}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Erase this conversation?</DialogTitle>
-            <DialogDescription>Its messages and saved files are deleted from the server. This cannot be undone.</DialogDescription>
-          </DialogHeader>
-          {eraseError && <p role="alert" className="text-sm text-destructive">{eraseError}</p>}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirmErase(false)}>Keep it</Button>
-            <Button variant="destructive" onClick={() => void erase()}>Erase conversation</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   )
 }
 
+/** `/` is a new chat; `/c/:sessionId` is an existing one. One route, so a first turn does not remount it. */
 export function Chat() {
-  const { mode } = useProfiles()
-  const [params, setParams] = useSearchParams()
-  const [openKey, setOpenKey] = useState(0)
-  const [refresh, setRefresh] = useState(0)
-  if (mode !== 'local') return <ChatView onTurn={() => undefined} />
-  // Opening another conversation restarts the view, which loads that conversation's turns.
-  const open = (id: string | null) => {
-    setParams(id ? { session: id } : {}, { replace: true })
-    setOpenKey((k) => k + 1)
-  }
+  const { pathname } = useLocation()
+  const [params] = useSearchParams()
+  const match = /^\/c\/([^/]+)\/?$/.exec(pathname)
   return (
-    <div className="grid gap-6 lg:grid-cols-[14rem_1fr]">
-      <ThreadList current={params.get('session')} refresh={refresh} onOpen={open} />
-      <ChatView key={openKey} onTurn={() => setRefresh((r) => r + 1)} />
-    </div>
+    <ChatView
+      sessionId={match ? decodeURIComponent(match[1]) : null}
+      initialDraft={params.get('q') ?? ''}
+      deepLink={params.get('a') ?? ''}
+    />
   )
 }

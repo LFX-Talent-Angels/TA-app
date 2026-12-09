@@ -1,0 +1,275 @@
+import { useState } from 'react'
+import { ArrowRight } from 'lucide-react'
+import type { PathfindResponse, PathfindSuite, RoadmapResponse } from '@/api/types'
+import { CanvasScope, NodeLink } from '@/components/node-link'
+import { DisambiguationPicker } from '@/components/disambiguation-picker'
+import { SearchedLine } from '@/components/suite-status'
+import { TabList } from '@/components/tab-list'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { useWorkspace } from '@/components/workspace'
+import { domKey, type Artifact } from '@/lib/artifacts'
+import { explainReasons } from '@/lib/reasons'
+import { statusLabel, suiteLabel } from '@/lib/suites'
+
+function Skills({ title, items }: { title: string; items: { id: string; label: string }[] }) {
+  return (
+    <section aria-label={title}>
+      <h4 className="text-sm font-semibold">{title} <span className="font-normal text-muted-foreground">({items.length})</span></h4>
+      {items.length === 0 ? (
+        <p className="mt-1 text-sm text-muted-foreground">None.</p>
+      ) : (
+        <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
+          {items.map((s) => (
+            <li key={s.id}>
+              <NodeLink id={s.id} label={s.label} className="-mx-1 rounded px-1 font-serif text-[15px] hover:bg-muted">{s.label}</NodeLink>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+function Routes({ p, suite, onShowOnMap }: { p: PathfindSuite; suite: string; onShowOnMap: (startId: string, targetId: string) => void }) {
+  const [all, setAll] = useState(false)
+  const routes = p.routes ?? []
+  if (routes.length === 0) return <p className="text-sm text-muted-foreground">No bridging routes found in {suiteLabel(suite)}.</p>
+  const shown = all ? routes : routes.slice(0, 5)
+  return (
+    <div className="space-y-3">
+      <ul className="divide-y border-y">
+        {shown.map((r, i) => (
+          <li key={i} className="py-3">
+            <ol className="flex flex-wrap items-center gap-1.5" aria-label={`Route ${i + 1}`}>
+              {r.labels.map((l, j) => (
+                <li key={j} className="flex items-center gap-1.5">
+                  {j > 0 && <ArrowRight className="size-3.5 text-muted-foreground" aria-hidden />}
+                  <NodeLink id={r.node_ids[j]} label={l} className={`rounded-md border px-2 py-0.5 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring ${j === 0 || j === r.labels.length - 1 ? 'border-primary font-medium' : ''}`}>{l}</NodeLink>
+                </li>
+              ))}
+            </ol>
+            {typeof r.score === 'number' && <p className="mt-1.5 text-xs text-muted-foreground">Route score {r.score.toFixed(2)} (route-rank-v1)</p>}
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-wrap items-center gap-3">
+        {routes.length > 5 && <Button size="sm" variant="outline" onClick={() => setAll((a) => !a)}>{all ? 'Show fewer routes' : `Show all ${routes.length} routes`}</Button>}
+        {p.start && p.target && <Button size="sm" variant="outline" onClick={() => onShowOnMap(p.start!.id, p.target!.id)}>Show on map</Button>}
+      </div>
+    </div>
+  )
+}
+
+function Order({ rm, p, suite }: { rm: RoadmapResponse | undefined; p: PathfindSuite; suite: string }) {
+  const rs = rm?.suites[suite]
+  const steps = (rm?.steps ?? []).map((s) => ({ ...s, items: s.items.filter((i) => i.suite === suite) })).filter((s) => s.items.length > 0)
+  if (rs && rs.status !== 'ok' && steps.length === 0) {
+    return <p className="text-sm text-muted-foreground">{rs.status === 'no_order_data' ? `${suiteLabel(suite)} has no order data, so no learning order is shown.` : `${suiteLabel(suite)}: ${statusLabel(rs.status)}.`}</p>
+  }
+  if (!rs) {
+    const lo = p.learning_order ?? []
+    return (
+      <div className="space-y-2">
+        {lo.length === 0 && <p className="text-sm text-muted-foreground">No learning order for {suiteLabel(suite)}.</p>}
+        <ol className="space-y-2">
+          {lo.map((s) => (
+            <li key={s.step} className="border-t pt-2">
+              <h4 className="text-sm font-semibold">Step {s.step}</h4>
+              <ul className="mt-1 list-disc pl-5 text-sm">{s.items.map((i) => <li key={i.label}>{i.label}{i.stated && <Badge variant="secondary" className="ml-2">stated prerequisite</Badge>}</li>)}</ul>
+              {s.more > 0 && <p className="mt-1 text-xs text-muted-foreground">+{s.more} more not shown</p>}
+            </li>
+          ))}
+        </ol>
+      </div>
+    )
+  }
+  const creds = (rm?.credentials ?? []).filter((c) => c.suite === suite)
+  const zone = rm?.job_zone
+  return (
+    <div className="space-y-3">
+      <ol className="space-y-2">
+        {steps.map((s) => (
+          <li key={s.step} className="border-t pt-2">
+            <h4 className="text-sm font-semibold">Step {s.step}{s.name && !/^step\s*\d+$/i.test(s.name) ? `: ${s.name}` : ''}</h4>
+            <ul className="mt-1.5 space-y-1.5">
+              {s.items.map((i) => (
+                <li key={i.id} className="text-sm">
+                  <NodeLink id={i.id} label={i.label} className="font-medium underline-offset-2 hover:underline">{i.label}</NodeLink>
+                  {i.stated_prerequisite && <Badge variant="secondary" className="ml-2">Stated prerequisite</Badge>}
+                  {i.levels && <span className="ml-2 text-xs text-muted-foreground">level {i.levels.from ?? 'none'} {'→'} {i.levels.to}</span>}
+                  {i.reasons.length > 0 && <span className="block text-xs text-muted-foreground">{explainReasons(i.reasons)}</span>}
+                </li>
+              ))}
+            </ul>
+            {s.more > 0 && <p className="mt-1.5 text-xs text-muted-foreground">+{s.more} more not shown</p>}
+          </li>
+        ))}
+      </ol>
+      {creds.length > 0 && (
+        <section aria-label="Credentials">
+          <h4 className="text-sm font-semibold">Credentials</h4>
+          <ul className="mt-1 text-sm">
+            {creds.map((c) => <li key={c.id}>{c.label}: {[c.entry_education, c.work_experience, c.job_training].filter(Boolean).map(String).join('; ') || 'no details'}</li>)}
+          </ul>
+        </section>
+      )}
+      {zone && (zone.from || zone.to) && <p className="text-sm">Job zone: {zone.from ? `${zone.from.label} (zone ${zone.from.zone ?? '?'})` : 'unknown'} {'→'} {zone.to ? `${zone.to.label} (zone ${zone.to.zone ?? '?'})` : 'unknown'}</p>}
+      {rm && <p className="text-xs text-muted-foreground">{rm.meaning}</p>}
+    </div>
+  )
+}
+
+const VIEWS = [['gap', 'Gap'], ['routes', 'Routes'], ['order', 'Learning order']] as const
+type View = (typeof VIEWS)[number][0]
+
+function SuitePath({ suite, p, rm, view, onView, onPick, onShowOnMap }: {
+  suite: string; p: PathfindSuite; rm: RoadmapResponse | undefined
+  view: View; onView: (v: View) => void
+  onPick: (side: 'from' | 'to', label: string) => void
+  onShowOnMap: (startId: string, targetId: string) => void
+}) {
+  if (p.status === 'ambiguous' && p.candidates?.length) {
+    const side = p.side === 'to' || p.side === 'target' ? 'to' : 'from'
+    return (
+      <div className="space-y-2">
+        <p className="text-sm text-muted-foreground">{suiteLabel(suite)} found several matches for the {side === 'to' ? 'destination' : 'starting job'}.</p>
+        <DisambiguationPicker title={suiteLabel(suite)} candidates={p.candidates.map((c) => ({ id: c.id, label: c.label, kind: 'Occupation', suite }))} onPick={(c) => onPick(side, c.label)} />
+      </div>
+    )
+  }
+  if (p.status !== 'ok') {
+    const msg = p.status === 'not_found' ? `Nothing in ${suiteLabel(suite)} matches one of the jobs.` : `${suiteLabel(suite)}: ${statusLabel(p.status)}.`
+    return <p className="text-sm text-muted-foreground">{msg}</p>
+  }
+  const gap = p.gap
+  const ids = `pv-${domKey(suite)}`
+  return (
+    <div className="space-y-6">
+      <div>
+        <h2 className="font-serif text-[21px] font-semibold leading-tight">
+          {p.start ? <NodeLink id={p.start.id} label={p.start.label} className="rounded hover:underline">{p.start.label}</NodeLink> : null}
+          <span className="text-muted-foreground"> to </span>
+          {p.target ? <NodeLink id={p.target.id} label={p.target.label} className="rounded hover:underline">{p.target.label}</NodeLink> : null}
+        </h2>
+        <p className="text-[13px] text-muted-foreground">
+          {suiteLabel(suite)}{typeof p.confidence === 'number' ? `, match confidence ${Math.round(p.confidence * 100)}%` : ''}
+        </p>
+      </div>
+      <TabList label="Path views" idPrefix={ids} value={view} onChange={(v) => onView(v as View)} tabs={VIEWS} />
+      <div role="tabpanel" id={`${ids}-panel-${view}`} aria-labelledby={`${ids}-tab-${view}`}>
+      {view === 'gap' && <section aria-label="Skill gap" className="space-y-3">
+        <h3 className="text-lg font-semibold">Skill gap</h3>
+        {p.gap_too_large && <p role="note" className="border-l-2 border-foreground pl-3 text-sm">The gap is a near-complete retrain between these two jobs.</p>}
+        {gap ? (
+          <div className="space-y-4">
+            <Skills title="Essential" items={gap.essential} />
+            <Skills title="Optional" items={gap.optional} />
+            <Skills title="Software" items={gap.software} />
+          </div>
+        ) : <p className="text-sm text-muted-foreground">No skill gap for {suiteLabel(suite)}.</p>}
+      </section>}
+      {view === 'routes' && <section aria-label="Routes" className="space-y-3">
+        <h3 className="text-lg font-semibold">Routes</h3>
+        <Routes p={p} suite={suite} onShowOnMap={onShowOnMap} />
+      </section>}
+      {view === 'order' && <section aria-label="Learning order" className="space-y-3">
+        <h3 className="text-lg font-semibold">Learning order</h3>
+        <Order rm={rm} p={p} suite={suite} />
+      </section>}
+      </div>
+    </div>
+  )
+}
+
+/** The RoadmapResponse-only view: an artifact opened straight from a `/roadmap` chat turn, with
+ *  no pathfind data (gap, routes) alongside it, just the learning order per taxonomy. */
+function RoadmapOnlyView({ rm }: { rm: RoadmapResponse }) {
+  const suites = Object.keys(rm.suites)
+  const searched = suites.filter((s) => rm.suites[s].status !== 'not_searched')
+  const [tab, setTab] = useState('')
+  const active = searched.includes(tab) ? tab : searched[0]
+  if (!active) return <p className="text-sm text-muted-foreground">No roadmap data.</p>
+  const fakeP: PathfindSuite = { status: 'ok', warnings: [] }
+  return (
+    <div className="space-y-4">
+      {searched.length > 1 && <TabList label="Taxonomy" idPrefix="rm" value={active} onChange={setTab} tabs={searched.map((s) => [s, `${suiteLabel(s)}: ${statusLabel(rm.suites[s].status)}`] as const)} />}
+      <div {...(searched.length > 1 && { role: 'tabpanel', id: `rm-panel-${active}`, 'aria-labelledby': `rm-tab-${active}` })}>
+        <Order rm={rm} p={fakeP} suite={active} />
+      </div>
+      <SearchedLine statuses={Object.fromEntries(suites.map((s) => [s, rm.suites[s].status]))} />
+      <p className="text-xs text-muted-foreground">{rm.meaning}</p>
+    </div>
+  )
+}
+
+/** A path artifact: `pathfind` and/or `roadmap` output already bound to it by a finished chat
+ *  turn (see `fromTurn` in `lib/artifacts`). This panel only renders what is there; it never
+ *  fetches anything itself. Asking a fresh question, picking a disambiguation candidate, or
+ *  showing a route on the map all go back through chat (`requestComposer`), which produces a new
+ *  turn that fills in (or updates) the same tab. */
+export function PathPanel({ artifact }: { artifact: Artifact }) {
+  const { requestComposer } = useWorkspace()
+  const pf = artifact.pathfind as PathfindResponse | null
+  const rm = artifact.roadmap as RoadmapResponse | null
+  const [tab, setTab] = useState<string | null>(null)
+  const [view, setView] = useState<View>('gap')
+
+  if (!pf && !rm) {
+    return <p className="text-sm text-muted-foreground">No data for this tab yet.</p>
+  }
+
+  if (!pf && rm) {
+    return (
+      <CanvasScope>
+        <RoadmapOnlyView rm={rm} />
+      </CanvasScope>
+    )
+  }
+
+  const data = pf!
+  const statusFor = (s: string) => data.suites[s]?.status ?? rm?.suites[s]?.status ?? 'ok'
+  const allSuites = [...new Set([...Object.keys(data.suites), ...Object.keys(rm?.suites ?? {})])]
+  const suiteNames = allSuites.filter((x) => statusFor(x) !== 'not_searched')
+  const active = tab && suiteNames.includes(tab)
+    ? tab
+    : (suiteNames.find((s) => statusFor(s) === 'ambiguous') ?? suiteNames.find((s) => statusFor(s) === 'ok') ?? suiteNames[0])
+
+  const onPick = (side: 'from' | 'to', label: string) => {
+    const otherLabel = side === 'from' ? data.target : data.start
+    const from = side === 'from' ? label : otherLabel
+    const to = side === 'to' ? label : otherLabel
+    requestComposer(`path from ${from} to ${to}`, true)
+  }
+
+  return (
+    <CanvasScope>
+      <div className="space-y-5">
+        {active && (
+          <div className="space-y-5">
+            {suiteNames.length > 1 && <TabList
+              label="Taxonomy"
+              idPrefix={`path-${domKey(artifact.id)}`}
+              value={active}
+              onChange={setTab}
+              tabs={suiteNames.map((x) => [x, `${suiteLabel(x)}: ${statusLabel(statusFor(x))}`] as const)}
+            />}
+            <div {...(suiteNames.length > 1 && { role: 'tabpanel', id: `path-${domKey(artifact.id)}-panel-${active}`, 'aria-labelledby': `path-${domKey(artifact.id)}-tab-${active}` })}>
+              <SuitePath
+                suite={active}
+                p={data.suites[active] ?? { status: statusFor(active), warnings: [] }}
+                rm={rm ?? undefined}
+                view={view}
+                onView={setView}
+                onPick={onPick}
+                onShowOnMap={(startId, targetId) => requestComposer(`/map --route ${startId} | ${targetId}`, true)}
+              />
+            </div>
+            <SearchedLine statuses={Object.fromEntries(allSuites.map((x) => [x, statusFor(x)]))} />
+            <p className="text-xs text-muted-foreground">{data.meaning}</p>
+          </div>
+        )}
+      </div>
+    </CanvasScope>
+  )
+}

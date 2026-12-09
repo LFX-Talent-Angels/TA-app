@@ -1,25 +1,25 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router'
-import { Command as CommandIcon, Search } from 'lucide-react'
+import { Search } from 'lucide-react'
 import { api } from '@/api/client'
 import type { AgentResult } from '@/api/types'
-import { Button } from '@/components/ui/button'
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
-import { features, home } from '@/features'
-import { nodeHref, suiteLabel, warningLabel } from '@/lib/suites'
+import { useWorkspace } from '@/components/workspace'
+import { artifacts } from '@/lib/artifacts'
+import { suiteLabel, warningLabel } from '@/lib/suites'
+import { RAIL_ITEM } from '@/lib/utils'
 
 type Found = { status: 'idle' } | { status: 'loading'; q: string } | { status: 'error'; q: string; error: string } | { status: 'done'; q: string; results: AgentResult[] }
 
 /**
- * Ctrl/Cmd K. Typing filters the screens. Enter on "Search taxonomies" runs one locate call, so
- * nothing is sent while typing. Results are grouped by suite and open the node card.
+ * Ctrl/Cmd K. Typing does not call anything: Enter runs one locate call over every taxonomy and
+ * the results open the node card. It is a search affordance, not navigation.
  */
 export function CommandPalette() {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
   const [found, setFound] = useState<Found>({ status: 'idle' })
   const ctl = useRef<AbortController | null>(null)
-  const navigate = useNavigate()
+  const { openCanvas } = useWorkspace()
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -43,9 +43,11 @@ export function CommandPalette() {
     if (!o) change('')
   }
 
-  const go = (path: string) => {
+  /** A node result opens as a canvas tab, not a page: search is a way to inspect a node in place. */
+  const openNode = (id: string, label: string) => {
     close(false)
-    void navigate(path)
+    artifacts.openNode(id, label)
+    openCanvas({ focus: true })
   }
 
   async function search() {
@@ -67,35 +69,26 @@ export function CommandPalette() {
 
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)} aria-label="Open command palette" className="gap-2 text-muted-foreground">
-        <Search className="size-4" aria-hidden />
-        <span className="hidden sm:inline">Search or jump to</span>
-        <kbd className="hidden items-center gap-0.5 rounded border bg-muted px-1.5 text-[11px] sm:flex">
-          <CommandIcon className="size-3" aria-hidden />K
-        </kbd>
-      </Button>
-      <CommandDialog open={open} onOpenChange={close} title="Search or jump to" description="Type a job or skill and press Enter to search, or pick a screen">
+      <button type="button" onClick={() => setOpen(true)} aria-label="Search taxonomies" title="Search taxonomies (⌘K)" className={RAIL_ITEM}>
+        <Search className="size-4 shrink-0" aria-hidden />
+        <span className="max-xl:sr-only">Search</span>
+      </button>
+      <CommandDialog open={open} onOpenChange={close} title="Search taxonomies" description="Type a job or skill and press Enter to search every taxonomy">
         <Command shouldFilter={!showResults}>
-          <CommandInput value={text} onValueChange={change} placeholder="Search a job or skill, or jump to a screen" aria-label="Search or jump to" />
+          <CommandInput value={text} onValueChange={change} placeholder="Search a job or skill in every taxonomy" aria-label="Search taxonomies" />
           <CommandList>
             {!showResults && (
               <>
-                <CommandEmpty>No screen matches. Press Enter to search the taxonomies.</CommandEmpty>
-                <CommandGroup heading="Screens">
-                  {[home, ...features].map((f) => (
-                    <CommandItem key={f.path} value={f.title} onSelect={() => go(f.path)}>
-                      <f.icon aria-hidden />
-                      {f.title}
-                    </CommandItem>
-                  ))}
-                </CommandGroup>
-                {text.trim() && (
+                <CommandEmpty>Press Enter to search the taxonomies.</CommandEmpty>
+                {text.trim() ? (
                   <CommandGroup heading="Taxonomies">
                     <CommandItem forceMount value={`search ${text}`} onSelect={() => void search()}>
                       <Search aria-hidden />
                       {found.status === 'loading' ? `Searching for “${found.q}”…` : `Search taxonomies for “${text.trim()}”`}
                     </CommandItem>
                   </CommandGroup>
+                ) : (
+                  <p className="px-3 py-6 text-center text-sm text-muted-foreground">Type a job or skill to search every taxonomy.</p>
                 )}
                 {found.status === 'error' && <p role="alert" className="px-3 py-2 text-sm text-destructive">{found.error}</p>}
               </>
@@ -108,7 +101,7 @@ export function CommandPalette() {
                 >
                   {r.nodes.length === 0 && <CommandItem disabled value={`none-${r.suite}`}>Nothing found in {suiteLabel(r.suite)}</CommandItem>}
                   {r.nodes.map((n) => (
-                    <CommandItem key={n.id} value={n.id} onSelect={() => go(nodeHref(n.id))}>
+                    <CommandItem key={n.id} value={n.id} onSelect={() => openNode(n.id, n.pref_label)}>
                       <span className="font-medium">{n.pref_label}</span>
                       <span className="ml-2 text-xs text-muted-foreground">
                         {n.kind}

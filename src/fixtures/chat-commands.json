@@ -55,6 +55,11 @@
   "description": "what comes after a skill"
  },
  {
+  "name": "predecessors",
+  "args": "SKILL [--depth N --breadth N]",
+  "description": "what comes before a skill"
+ },
+ {
   "name": "tag",
   "args": "PATH [--no-llm --limit N --suites a,b]",
   "description": "tag documents against the taxonomies (can take minutes)"

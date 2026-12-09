@@ -13,10 +13,10 @@ export function GraphList({ graph, selectedId, onSelect }: Props) {
   const [open, setOpen] = useState(false)
   const name = new Map(graph.nodes.map((n) => [n.id, n.label]))
   return (
-    <details onToggle={(e) => setOpen(e.currentTarget.open)} className="rounded-lg border bg-card p-3">
+    <details onToggle={(e) => setOpen(e.currentTarget.open)} className="border-t pt-3">
       <summary className="cursor-pointer select-none text-sm font-medium">List view ({graph.nodes.length} nodes, {graph.edges.length} links)</summary>
       {open && (
-        <div className="mt-3 grid gap-6 md:grid-cols-2">
+        <div className="mt-3 grid gap-6">
           <section aria-label="Nodes">
             <h3 className="text-sm font-semibold">Nodes</h3>
             <ul className="mt-1.5 max-h-80 space-y-0.5 overflow-auto">

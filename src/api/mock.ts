@@ -67,10 +67,21 @@ async function chatReply(text: string): Promise<ChatResponse> {
     if (name === 'map' || name === 'successors' || name === 'roadmap') {
       const output = (await fx<Record<string, unknown>>(name === 'map' ? (arg.includes('--route') ? 'map-route' : 'map') : name)) as Record<string, unknown>
       const files = name === 'map' ? ['map.json', 'map.html'] : [`${name}.json`, `${name}.html`]
-      return { ...base, kind: 'capability', capability: name, output, files, usage: null, text: `Sample ${name} for "${arg}". The full result is in the files below.` }
+      return { ...base, kind: 'capability', capability: name, output, files, usage: null, text: `Sample ${name} for "${arg}". The full result is in the canvas.` }
     }
+    if (name === 'predecessors') return { ...base, kind: 'command', text: 'Sample data has no example of what comes before a skill yet.' }
     if (name === 'discover' || name === 'tag') return { ...base, kind: 'command', text: 'That reads a file on the server, so it is off in sample data.' }
     return { ...base, kind: 'command', text: `${t.split(' ')[0]} isn't a command. /help lists the ones I know.` }
+  }
+  // The plain-language phrases the kernel routes to a capability without a slash command.
+  const path = /^(?:path|roadmap) from (.+?) to (.+)$/i.exec(t)
+  if (path && !/chef/i.test(t)) {
+    const output = await fx<Record<string, unknown>>('pathfind')
+    return { ...base, capability: 'pathfind', output, text: `Sample path from ${path[1]} to ${path[2]}.` }
+  }
+  if (/^connect these:/i.test(t)) {
+    const output = await fx<Record<string, unknown>>('disc-plain')
+    return { ...base, capability: 'discover', output, text: 'Sample market list: how your items connect in the graph.' }
   }
   if (ID.test(t)) {
     const p = await pickedNode(t)
@@ -136,6 +147,15 @@ const threads: Record<string, SessionInfo[]> = {
     { id: 'ana-2', title: 'path from data analyst to data scientist', updated_at: '2026-12-04T10:00:00Z' },
   ],
   bo: [{ id: 'bo-1', title: 'what is the pay for midwives in BLS?', updated_at: '2026-12-03T10:00:00Z' }],
+}
+
+// Recorded conversation turns, so `/c/:id` and the rail can be exercised in sample data.
+const TURNS: Record<string, string[]> = {
+  'ana-1': ['compare web developer and software developer in ESCO'],
+  'ana-2': ['path from data analyst to data scientist'],
+  'bo-1': ['what is the pay for midwives in BLS?'],
+  // Two artifacts in one conversation, for reload and `?a=` deep links.
+  'demo-canvas': ['/map use object-oriented programming', '/successors marketing principles'],
 }
 
 function profileRoutes(method: string, path: string, body: unknown): unknown {
@@ -213,9 +233,17 @@ export async function mockResponse(method: string, path: string, body?: unknown)
     if (known) Object.assign(rerooted.nodes[0], { label: known.pref_label, kind: known.kind, suite: known.suite })
     return rerooted
   }
-  if (key === 'POST /v1/chat') return chatReply((body as ChatRequest).text)
+  if (key === 'POST /v1/chat') {
+    const req = body as ChatRequest
+    const reply = await chatReply(req.text)
+    return { ...reply, session_id: req.session_id ?? MOCK_SESSION }
+  }
   if (key === 'GET /v1/chat/commands') return fx('chat-commands')
-  if (method === 'GET' && /^\/v1\/chat\/[^/]+\/turns$/.test(path)) return []
+  if (method === 'GET' && /^\/v1\/chat\/[^/]+\/turns$/.test(path)) {
+    const id = decodeURIComponent(path.split('/')[3])
+    const texts = TURNS[id] ?? []
+    return Promise.all(texts.map(async (text) => ({ text, response: await chatReply(text) })))
+  }
   if (method === 'POST' && /^\/v1\/chat\/[^/]+\/cancel$/.test(path)) return { cancelled: false }
   if (key === 'GET /v1/settings/llm') return llmSettings()
   if (key === 'POST /v1/settings/llm/test') return { ok: true, message: 'the model answered (sample data)' }

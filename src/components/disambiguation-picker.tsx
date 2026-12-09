@@ -1,6 +1,6 @@
-import { Link } from 'react-router'
 import { ExternalLink } from 'lucide-react'
-import { suiteLabel, nodeHref } from '@/lib/suites'
+import { NodeLink } from '@/components/node-link'
+import { suiteLabel } from '@/lib/suites'
 
 export interface Candidate {
   id: string
@@ -28,9 +28,9 @@ interface Props {
  */
 export function DisambiguationPicker({ candidates, onPick, title, disabled, selectedId, heading }: Props) {
   return (
-    <div role="group" aria-label={`Which one do you mean?${title ? ` ${title}` : ''}`} className="rounded-lg border border-beacon/60 bg-beacon/10 p-3">
+    <div role="group" aria-label={`Which one do you mean?${title ? ` ${title}` : ''}`} className="border-l-2 border-foreground pl-3">
       <p className="text-sm font-medium">{heading ?? 'Which one do you mean?'}</p>
-      <ul className="mt-2 flex flex-col gap-1.5">
+      <ul className="mt-1 flex flex-col">
         {candidates.map((c) => (
           <li key={c.id} className="flex items-center gap-1.5">
             <button
@@ -38,7 +38,7 @@ export function DisambiguationPicker({ candidates, onPick, title, disabled, sele
               disabled={disabled}
               aria-pressed={selectedId === undefined ? undefined : c.id === selectedId}
               onClick={() => onPick(c)}
-              className="flex min-w-0 flex-1 items-baseline gap-2 rounded-md border bg-card px-3 py-1.5 text-left text-sm transition-colors hover:border-primary hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50 aria-pressed:border-primary aria-pressed:bg-accent"
+              className="-ml-1.5 flex min-w-0 flex-1 items-baseline gap-2 rounded-md px-1.5 py-1 text-left text-sm hover:bg-muted disabled:opacity-50 aria-pressed:bg-muted aria-pressed:shadow-[inset_2px_0_0_var(--foreground)]"
             >
               <span className="truncate font-medium">{c.label}</span>
               <span className="shrink-0 text-xs text-muted-foreground">
@@ -47,9 +47,9 @@ export function DisambiguationPicker({ candidates, onPick, title, disabled, sele
                 {typeof c.confidence === 'number' ? ` · ${Math.round(c.confidence * 100)}%` : ''}
               </span>
             </button>
-            <Link to={nodeHref(c.id)} aria-label={`Open the card for ${c.label}`} className="rounded-md p-1.5 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+            <NodeLink id={c.id} label={c.label} aria-label={`Open the card for ${c.label}`} className="rounded-md p-1.5 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
               <ExternalLink className="size-4" aria-hidden />
-            </Link>
+            </NodeLink>
           </li>
         ))}
       </ul>
