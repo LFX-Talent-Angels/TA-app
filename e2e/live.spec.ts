@@ -266,7 +266,7 @@ test('a market needs sample: attach, check the assumptions, take it to Excel', a
   expect(bad).toEqual([])
 })
 
-test('a hello gets an instant answer labelled as Talent Angels', async ({ page }) => {
+test('a hello gets a short answer labelled as Talent Angels', async ({ page }) => {
   const bad = watch(page)
   await page.goto('/')
   await send(page, 'hi')

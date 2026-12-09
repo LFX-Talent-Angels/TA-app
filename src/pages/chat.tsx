@@ -117,10 +117,10 @@ function sourceText(r: ChatResponse): string | null {
 }
 
 /** The mark in the left margin: where the text beside it came from. */
-function SourceMark({ model }: { model: boolean }) {
+function SourceMark() {
   return (
     <svg viewBox="0 0 24 24" className="absolute left-0 top-0.5 size-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      {model ? <path d="M4 20l4-1 11-11-3-3L5 16z" /> : (<><circle cx="12" cy="12" r="3" /><circle cx="12" cy="12" r="8" strokeDasharray="2 3" /></>)}
+      <circle cx="12" cy="12" r="3" /><circle cx="12" cy="12" r="8" strokeDasharray="2 3" />
     </svg>
   )
 }
@@ -136,20 +136,17 @@ function Markdown({ text, reading }: { text: string; reading: boolean }) {
 }
 
 function Answer({ turn, onPick, onSend, busy, last, artifactId }: { turn: Turn; onPick: (c: Candidate) => void; onSend: (t: string) => void; busy: boolean; last: boolean; artifactId?: string }) {
-  const { health } = useHealth()
   const r = turn.response
   if (!r) return null
-  // The model only wrote this text if one is configured and this turn actually called it.
-  const modelWritten = r.kind === 'chat' && (health?.llm_provider ?? 'none') !== 'none' && Number((r.usage?.gen_ai as { calls?: number } | undefined)?.calls ?? 0) > 0
   // Fixed text about Talent Angels itself is labelled as such, never as graph data.
   const own = r.source_note === 'From Talent Angels'
-  const label = own ? r.source_note : r.kind === 'command' ? null : modelWritten ? 'Written by the model' : sourceText(r)
+  const label = own ? r.source_note : r.kind === 'command' ? null : sourceText(r)
 
   return (
     <div className="relative space-y-2.5 pl-6.5">
       {(label || r.usage || r.text) && (
         <div className="flex min-h-5 items-center gap-2 text-xs text-muted-foreground">
-          {label && <><SourceMark model={modelWritten} /><span>{label}</span></>}
+          {label && <><SourceMark /><span>{label}</span></>}
           <span className="ml-auto flex shrink-0 items-center gap-1">
             {r.text && <CopyMarkdown text={() => answerMarkdown(label, r.text, r.results)} />}
             <Usage r={r} />
@@ -157,9 +154,7 @@ function Answer({ turn, onPick, onSend, busy, last, artifactId }: { turn: Turn; 
         </div>
       )}
       {r.text && (
-        <div className={cn(modelWritten && '-ml-3.5 border-l-2 border-dotted border-muted-foreground pl-3')}>
-          <Markdown text={r.text} reading={r.kind !== 'command'} />
-        </div>
+        <Markdown text={r.text} reading={r.kind !== 'command'} />
       )}
       {artifactId && <SummaryCard id={artifactId} />}
       {r.results.length > 0 && <SuiteResults results={r.results} onPick={onPick} disabled={busy} />}
@@ -334,9 +329,11 @@ function ChatView({ sessionId, initialDraft, deepLink }: { sessionId: string | n
   const patch = (id: number, p: Partial<Turn>) => setTurns((cur) => cur.map((t) => (t.id === id ? { ...t, ...p } : t)))
 
   /** The conversation on screen, created now if this is its first thing. */
-  async function ensureSession(): Promise<string> {
+  async function ensureSession(title?: string): Promise<string> {
     if (activeSession.current) return activeSession.current
     const sid = (await api.createSession()).session_id
+    // A conversation that begins with a file never passes through chat, so it names itself.
+    if (title) await api.nameSession(sid, title.slice(0, 80)).catch(() => undefined)
     activeSession.current = sid
     // The route change must not reload the turns we are about to draw.
     shownFor.current = sid
@@ -371,11 +368,11 @@ function ChatView({ sessionId, initialDraft, deepLink }: { sessionId: string | n
   }
 
   /** Upload, start the tag job, open the tab. Leaves quietly if the conversation was switched. */
-  async function tag(turn: number, file: File) {
+  async function tag(turn: number, file: File, title: string) {
     const from = activeSession.current
     const up = await api.uploadTag(file)
     if (activeSession.current !== from) return
-    await ensureSession()
+    await ensureSession(title)
     const noLlm = !(health?.jobs_allow_model && health.llm_provider !== 'none')
     const context: TagContext = { projectId: up.id, filename: up.filename, path: up.path, noLlm, rows: up.rows, losses: up.losses }
     try {
@@ -425,14 +422,15 @@ function ChatView({ sessionId, initialDraft, deepLink }: { sessionId: string | n
       if (what === 'tag') {
         // A table goes up as it is; a list becomes a one-column table the tagger can read.
         const upload = info?.kind === 'table' ? file : listFile(file, /\.(txt|csv)$/i.test(file.name) ? await readText(file) : '', items.map((i) => i.item))
-        return await tag(id, upload)
+        return await tag(id, upload, `${shown} (${file.name})`)
       }
       const from = activeSession.current
       const output = await api.discover({ items })
       if (activeSession.current !== from) return
-      await ensureSession()
+      await ensureSession(`${shown} (${file.name})`)
       const a = artifacts.addList(output as unknown as Record<string, unknown>, what === 'assumptions' ? { focus: 'assumptions' } : {})
       patch(id, { status: 'done', artifactId: a.id, note: what === 'assumptions' ? 'Your assumptions are checked in the canvas.' : `${items.length} items mapped. The result is in the canvas.` })
+      refreshThreads()
       openCanvas({ focus: false })
     } catch (e) {
       patch(id, { status: 'done', problem: message(e) })

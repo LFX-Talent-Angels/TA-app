@@ -56,12 +56,12 @@ describe('graph CSV', () => {
     const count = (s: string) => rows.filter((r) => r.startsWith(`${s},`)).length
     expect([count('item'), count('link'), count('connector')]).toEqual([d.items.length, d.links.length, d.connectors.length])
   })
-  it('writes one row per walk link, marked stated or policy', () => {
+  it('writes one row per walk link, marked with where the link comes from', () => {
     const res = predecessors as unknown as SuccessorsResponse
     const rows = lines(walkCsv(res))
-    expect(rows[0]).toBe('taxonomy,from,from_id,to,to_id,stated_or_policy,reason,source')
+    expect(rows[0]).toBe('taxonomy,from,from_id,to,to_id,link_source,reason,source')
     expect(rows).toHaveLength(1 + res.suites.esco.edges!.length)
-    expect(rows.slice(1).every((r) => /,(stated|policy),/.test(r))).toBe(true)
+    expect(rows.slice(1).every((r) => /,(Stated by [^,]+|Talent Angels rule \(learn-order-v1\)),/.test(r))).toBe(true)
   })
 })
 
@@ -81,8 +81,8 @@ describe('path and walk text', () => {
   })
   it('writes the path CSV with order, gap and route rows', () => {
     const rows = lines(pathCsv(pf, rm))
-    expect(rows[0]).toBe('section,taxonomy,step,skill,id,stated_or_policy,note')
-    expect(rows[1]).toMatch(/^learning order,ESCO,1,engineering principles,esco:skill:[\w-]+,policy,/)
+    expect(rows[0]).toBe('section,taxonomy,step,skill,id,link_source,note')
+    expect(rows[1]).toMatch(/^learning order,ESCO,1,engineering principles,esco:skill:[\w-]+,Talent Angels rule/)
     expect(rows.some((r) => r.startsWith('gap,ESCO,,'))).toBe(true)
     expect(rows.some((r) => r.startsWith('route,ESCO,0,web developer,'))).toBe(true)
     // A roadmap on its own still gives its order.

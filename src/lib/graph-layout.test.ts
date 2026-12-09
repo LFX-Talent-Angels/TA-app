@@ -66,6 +66,10 @@ describe('connections and labels', () => {
     const g = { nodes: [sim('a'), sim('b')], edges: [{ id: '1', source: 'a', target: 'b', label: 'policy' }] }
     expect(connections(g, 'b')[0].heading).toBe('Comes from, Talent Angels rule (learn-order-v1)')
   })
+  it('lists a neighbour once when two links join the same pair', () => {
+    const g = { nodes: [sim('a'), sim('b')], edges: [{ id: '1', source: 'a', target: 'b', label: 'optional' }, { id: '2', source: 'a', target: 'b', label: 'optional' }] }
+    expect(connections(g, 'a').flatMap((x) => x.nodes.map((n) => n.id))).toEqual(['b'])
+  })
   it('writes kinds as words', () => {
     expect(['Skill', 'SkillGroup', 'ISCOGroup'].map(kindName)).toEqual(['Skill', 'Skill group', 'ISCO group'])
   })

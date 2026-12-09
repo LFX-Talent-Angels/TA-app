@@ -119,5 +119,7 @@ export const api = {
   // sessions
   createSession: () => post<SessionCreated>('/v1/sessions', undefined),
   sessionHistory: (id: string) => call<SessionHistory>('GET', `/v1/sessions/${enc(id)}/history`),
+  /** Names a conversation that began with a file, which never passes through chat. */
+  nameSession: (id: string, title: string) => call<{ title: string }>('PUT', `/v1/sessions/${enc(id)}/title`, { title }),
   eraseSession: (id: string) => call<SessionErased>('DELETE', `/v1/sessions/${enc(id)}`),
 }
