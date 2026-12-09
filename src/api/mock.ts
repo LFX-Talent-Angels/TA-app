@@ -77,7 +77,12 @@ async function chatReply(text: string): Promise<ChatResponse> {
     if (name === 'connect' || name === 'login') return { ...base, kind: 'command', request: 'login' }
     if (name === 'model') return { ...base, kind: 'command', request: 'model_pick' }
     if (name === 'map' || name === 'successors' || name === 'predecessors' || name === 'roadmap') {
-      const output = (await fx<Record<string, unknown>>(name === 'map' ? (arg.includes('--route') ? 'map-route' : 'map') : name)) as Record<string, unknown>
+      let output = (await fx<Record<string, unknown>>(name === 'map' ? (arg.includes('--route') ? 'map-route' : 'map') : name)) as Record<string, unknown>
+      if (name === 'roadmap' && /chef/i.test(arg)) {
+        // An unclear start: the roadmap comes back with candidates and no steps, like the engine.
+        const cands = (await chefCandidates()).map((c) => ({ id: c.id, label: c.label, kind: 'Occupation', side: 'from' }))
+        output = { ...output, from: 'chef', to: 'cook', steps: [], suites: { esco: { status: 'ambiguous', start: null, target: null, candidates: cands, items: 0, warnings: [] } } }
+      }
       const files = name === 'map' ? ['map.json', 'map.html'] : [`${name}.json`, `${name}.html`]
       return { ...base, kind: 'capability', capability: name, output, files, usage: null, text: `Sample ${name} for "${arg}". The full result is in the canvas.` }
     }

@@ -134,6 +134,17 @@ test('without WebGL the map shows its node list', async ({ page }) => {
   await expect(panel(page)).toContainText('12 of 50 links')
 })
 
+test('a roadmap with an unclear start shows a picker, and a pick asks for the path again', async ({ page }) => {
+  await page.goto('/')
+  await send(page, '/roadmap chef | cook')
+
+  const picker = canvas(page).getByRole('group', { name: /Which one do you mean\?/ })
+  await expect(picker).toBeVisible()
+  await expect(canvas(page)).toContainText('found several matches for the starting job')
+  await picker.getByRole('button').first().click()
+  await expect(page.getByRole('log')).toContainText(/path from .+ to cook in ESCO/)
+})
+
 test('a path question opens a Path tab, and Show on map opens a map tab', async ({ page }) => {
   await page.goto('/')
   await send(page, 'path from web developer to software developer')
@@ -307,9 +318,15 @@ test('chips insert a template with the cursor at the argument', async ({ page })
   await page.keyboard.type('chef')
   await expect(ask(page)).toHaveValue('/map chef --depth 2')
 
+  // Path opens a form with a start, an end and a taxonomy, and sends the question.
   await chips.getByRole('button', { name: 'Path' }).press('Enter')
-  await expect(ask(page)).toHaveValue('path from  to ')
-  await expect.poll(caret).toBe('path from '.length)
+  const form = page.getByRole('dialog', { name: 'Find a path' })
+  await expect(form.getByRole('button', { name: 'Find path' })).toBeDisabled()
+  await form.getByLabel('Start').fill('web developer')
+  await form.getByLabel('End').fill('software developer')
+  await form.getByLabel('Taxonomy').selectOption('esco')
+  await form.getByRole('button', { name: 'Find path' }).click()
+  await expect(page.getByRole('log')).toContainText('path from web developer to software developer in ESCO')
 
   await chips.getByRole('button', { name: 'What comes before' }).click()
   await expect(ask(page)).toHaveValue('/predecessors ')

@@ -11,6 +11,7 @@ import { AttachmentChip, type Attachment } from '@/components/attachment-chip'
 import type { Candidate } from '@/components/disambiguation-picker'
 import { CanvasScope } from '@/components/node-link'
 import { ModelDialog } from '@/components/model-settings'
+import { PathDialog } from '@/components/path-dialog'
 import { SuiteResults } from '@/components/suite-results'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -49,9 +50,9 @@ const EXAMPLES = [
 ]
 
 /** `text: null` leaves the composer alone: the chip only explains what is not here yet. */
-const CHIPS: { label: string; text: string | null; caret?: number; hint?: string }[] = [
+const CHIPS: { label: string; text: string | null; caret?: number; hint?: string; form?: boolean }[] = [
   { label: 'Map', text: '/map  --depth 2', caret: '/map '.length },
-  { label: 'Path', text: 'path from  to ', caret: 'path from '.length },
+  { label: 'Path', text: 'path from  to ', caret: 'path from '.length, form: true },
   { label: 'What comes next', text: '/successors ' },
   { label: 'What comes before', text: '/predecessors ' },
   { label: 'Market list', text: 'connect these: ', hint: 'Paste your list, separated by commas, or attach a .txt, .csv, .xlsx or .json list.' },
@@ -219,6 +220,7 @@ function ChatView({ sessionId, initialDraft, deepLink }: { sessionId: string | n
   const [active, setActive] = useState(0)
   const [dismissed, setDismissed] = useState(false)
   const [chipHint, setChipHint] = useState<string | null>(null)
+  const [pathOpen, setPathOpen] = useState(false)
   const [contextPill, setContextPill] = useState<{ nodeId: string; label: string } | null>(null)
   const nextId = useRef(1)
   const endRef = useRef<HTMLDivElement>(null)
@@ -585,6 +587,7 @@ function ChatView({ sessionId, initialDraft, deepLink }: { sessionId: string | n
                   type="button"
                   className="rounded px-1.5 py-0.5 text-[13px] text-muted-foreground hover:bg-muted hover:text-foreground"
                   onClick={() => {
+                    if (c.form) return setPathOpen(true)
                     if (c.text !== null) {
                       setChipHint(c.hint ?? null)
                       return prefill(c.text, c.caret)
@@ -598,6 +601,7 @@ function ChatView({ sessionId, initialDraft, deepLink }: { sessionId: string | n
               </li>
             ))}
           </ul>
+          <PathDialog open={pathOpen} onOpenChange={setPathOpen} />
           {chipHint && <p role="status" className="text-xs text-muted-foreground" data-testid="chip-hint">{chipHint}</p>}
           {contextPill && (
             <div className="flex w-fit items-center gap-1.5 text-xs text-muted-foreground" data-testid="context-pill">
