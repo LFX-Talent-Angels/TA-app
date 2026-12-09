@@ -4,6 +4,7 @@ import { Menu, Moon, Sun, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { CommandPalette } from '@/components/command-palette'
 import { HealthChip } from '@/components/health-chip'
+import { ProfileMenu } from '@/components/profile-menu'
 import { features, home } from '@/features'
 import { HealthProvider } from '@/hooks/use-health'
 import { useTheme } from '@/hooks/use-theme'
@@ -73,6 +74,7 @@ export function AppShell() {
             <CommandPalette />
             <div className="ml-auto flex min-w-0 items-center gap-2">
               <HealthChip />
+              <ProfileMenu />
               <Button variant="ghost" size="icon" onClick={toggle} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}>
                 {theme === 'dark' ? <Sun /> : <Moon />}
               </Button>

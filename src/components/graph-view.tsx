@@ -12,6 +12,8 @@ interface Props {
   selectedId: string | null
   onSelect: (id: string | null) => void
   label: string
+  /** A shorter canvas, for graphs shown inside the chat. */
+  compact?: boolean
 }
 
 // Cytoscape cannot parse oklch(), so each theme colour is read from its CSS variable and
@@ -86,7 +88,7 @@ function edgeDef(e: GEdge): ElementDefinition {
  * added in place; the first batch is laid out, later batches are placed around the node they hang
  * from so what is already on screen does not move. To draw a different graph, change the `key`.
  */
-export function GraphView({ nodes, edges, layout, selectedId, onSelect, label }: Props) {
+export function GraphView({ nodes, edges, layout, selectedId, onSelect, label, compact }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const cy = useRef<Core | null>(null)
   const select = useEffectEvent(onSelect)
@@ -166,7 +168,7 @@ export function GraphView({ nodes, edges, layout, selectedId, onSelect, label }:
 
   return (
     <div className="relative">
-      <div ref={host} role="img" aria-label={label} className="h-[26rem] w-full rounded-lg border bg-card md:h-[34rem]" />
+      <div ref={host} role="img" aria-label={label} className={compact ? "h-72 w-full rounded-lg border bg-card" : "h-[26rem] w-full rounded-lg border bg-card md:h-[34rem]"} />
       <div className="absolute right-2 top-2 flex flex-col gap-1">
         <Button size="icon-sm" variant="outline" aria-label="Fit graph to view" onClick={() => cy.current?.animate({ fit: { eles: cy.current.elements(), padding: 30 } }, { duration: 150 })}>
           <Maximize2 />

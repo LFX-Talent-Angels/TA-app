@@ -12,6 +12,7 @@ test('chat answers, shows node chips, and resolves an ambiguous match with the p
   await expect(log.getByRole('link', { name: /^chef Occupation/ })).toBeVisible()
   await expect(log.getByTestId('suite-results').getByText('No match', { exact: true })).toBeVisible()
 
+  await expect(log.getByText('Pick by typing its number')).toBeVisible()
   const picker = log.getByRole('group', { name: /Which one do you mean\? BLS/ })
   await expect(picker).toBeVisible()
   if (shots) {

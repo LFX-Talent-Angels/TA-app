@@ -50,6 +50,11 @@ First e2e run: `npx playwright install chromium`.
 TA_LIVE=1 npx playwright test -c playwright.live.config.ts
 ```
 
+**Profiles.** When the API runs with `TA_AUTH_MODE=local`, the app asks who is using it and keeps one
+memory per profile (header `X-TA-User`). The sample-data mode shows two sample profiles when
+`localStorage['ta.mockProfiles']` is `"1"`. The live profile test needs that API mode:
+`TA_LIVE=1 TA_LIVE_PROFILES=1 npx playwright test -c playwright.live.config.ts -g Profiles`.
+
 ## Contributing
 
 Same rules as every Talent Angels repo: branch, `git commit -s` (DCO), open a

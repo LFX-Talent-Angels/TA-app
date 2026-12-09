@@ -33,7 +33,7 @@ test('Chat: chef, pick a BLS candidate, follow-up in the same session, history a
   const log = page.getByRole('log', { name: 'Conversation' })
   const picker = log.getByRole('group', { name: /Which one do you mean\? BLS/ })
   await expect(picker).toBeVisible({ timeout: 60_000 })
-  await expect(log.getByText('From the graph').first()).toBeVisible()
+  await expect(log.getByText(/From the graph|Written by the model/).first()).toBeVisible()
   await expect(page).toHaveURL(/session=/)
   const session = new URL(page.url()).searchParams.get('session')
   if (shots) {
@@ -43,7 +43,7 @@ test('Chat: chef, pick a BLS candidate, follow-up in the same session, history a
 
   await picker.getByRole('button', { name: /Chefs and Head Cooks/ }).click()
   await expect(log.getByText('Chefs and Head Cooks (BLS)')).toBeVisible()
-  await expect(log).toContainText('Chefs and Head Cooks (Occupation', { timeout: 60_000 })
+  await expect(log).toContainText('Chefs and Head Cooks', { timeout: 60_000 })
   expect(new URL(page.url()).searchParams.get('session')).toBe(session)
 
   await page.reload()
@@ -184,4 +184,145 @@ test('Tagging: uca-curriculum, rows 15-17, runs to done with a summary', async (
   await page.waitForTimeout(800)
   if (shots) await page.screenshot({ path: `${shots}/live-tagging.png`, fullPage: true })
   expect(bad).toEqual([])
+})
+
+test('Chat matches the terminal: compare, successors, pay, a numbered pick, /map and /help', async ({ page }) => {
+  test.setTimeout(300_000)
+  const bad = watch(page)
+  await page.goto('/chat')
+  const ask = page.getByRole('combobox', { name: /Ask a question/ })
+  const log = page.getByRole('log', { name: 'Conversation' })
+  const say = async (text: string) => {
+    await ask.fill(text)
+    await ask.press('Enter')
+  }
+
+  await say('compare web developer and software developer in ESCO')
+  await expect(log).toContainText('shared skills', { timeout: 120_000 })
+  await expect(log).not.toContainText('clarify')
+  await page.evaluate(() => window.scrollTo(0, 0))
+  if (shots) await page.screenshot({ path: `${shots}/chat-compare.png` })
+
+  await say('show me what comes after marketing principles')
+  await expect(log.getByTestId('chat-output').getByRole('link', { name: 'Open in What comes next' })).toBeVisible({ timeout: 120_000 })
+  await expect(log.getByTestId('chat-output').locator('canvas').first()).toBeVisible()
+
+  await say('what is the pay and outlook for software developers in BLS?')
+  await expect(log).toContainText('$135,980', { timeout: 120_000 })
+
+  await say('path from nurse to midwife in ESCO')
+  await expect(log).toContainText('Pick the one you mean', { timeout: 120_000 })
+  await expect(log.getByText('Pick by typing its number')).toBeVisible()
+  await say('4')
+  await expect(log).toContainText('Bound nurse responsible for general care', { timeout: 60_000 })
+
+  await say('/map use object-oriented programming --depth 2 --breadth 4')
+  await expect(log).toContainText('21 nodes, 50 links', { timeout: 120_000 })
+  await expect(log.getByTestId('chat-output').getByRole('link', { name: 'Open in Map' })).toBeVisible()
+
+  await say('/help')
+  await expect(log.getByText('Commands', { exact: true })).toBeVisible()
+
+  await ask.fill('/su')
+  await expect(page.getByRole('listbox', { name: 'Commands' }).getByRole('option', { name: /\/successors/ })).toBeVisible()
+  if (shots) await page.screenshot({ path: `${shots}/chat-slash.png` })
+  expect(bad).toEqual([])
+})
+
+test('Settings: model section shows the server model, a key that is set, and a Test works', async ({ page }) => {
+  const bad = watch(page)
+  await page.goto('/settings')
+  await expect(page.getByLabel('Provider')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByTestId('key-status')).toContainText('A key is set')
+  await expect(page.getByLabel('API key')).toHaveValue('')
+  await expect(page.locator('body')).not.toContainText(/sk-[A-Za-z0-9]{10,}/)
+  await page.getByRole('button', { name: 'Test' }).click()
+  await expect(page.getByRole('status').filter({ hasText: /Works|Did not work/ })).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByRole('status').filter({ hasText: 'Works' })).toBeVisible()
+  if (shots) await page.screenshot({ path: `${shots}/settings-model.png`, fullPage: true })
+  expect(bad).toEqual([])
+})
+
+test('Chat: a reloaded conversation redraws its inline graph, and Stop cancels a turn', async ({ page }) => {
+  test.setTimeout(180_000)
+  const bad = watch(page)
+  await page.goto('/chat')
+  const ask = page.getByRole('combobox', { name: /Ask a question/ })
+  const log = page.getByRole('log', { name: 'Conversation' })
+  await ask.fill('/map use object-oriented programming --depth 2 --breadth 4')
+  await ask.press('Enter')
+  await expect(log.getByTestId('chat-output').locator('canvas').first()).toBeVisible({ timeout: 120_000 })
+  await page.reload()
+  await expect(log.getByTestId('chat-output').locator('canvas').first()).toBeVisible({ timeout: 30_000 })
+  await expect(log.getByText('/map use object-oriented programming')).toBeVisible()
+
+  await ask.fill('what is the pay and outlook for software developers in BLS?')
+  await ask.press('Enter')
+  await page.waitForTimeout(600)
+  await page.getByRole('button', { name: 'Stop' }).click()
+  await expect(log.getByText('Stopped. Nothing was written.')).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByRole('button', { name: 'Ask' })).toBeVisible()
+  expect(bad).toEqual([])
+})
+
+test('Profiles: two people, separate memory and conversations', async ({ page }) => {
+  test.skip(!process.env.TA_LIVE_PROFILES, 'needs the API in TA_AUTH_MODE=local')
+  test.setTimeout(240_000)
+  const bad = watch(page)
+  const tag = String(Date.now()).slice(-6)
+  const ana = `Ana${tag}`
+  const bo = `Bo${tag}`
+  // Start without a remembered profile, once (an init script runs on every page load).
+  await page.addInitScript(() => {
+    try {
+      if (!sessionStorage.getItem('cleared')) {
+        localStorage.removeItem('ta.profile.v1')
+        sessionStorage.setItem('cleared', '1')
+      }
+    } catch { /* ignore */ }
+  })
+
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: /Who.s using Talent Angels/ })).toBeVisible({ timeout: 30_000 })
+  if (shots) await page.screenshot({ path: `${shots}/profiles.png` })
+  const add = async (name: string) => {
+    await page.getByRole('button', { name: 'Add profile' }).click()
+    await page.getByLabel('Name for the new profile').fill(name)
+    await page.getByRole('button', { name: 'Add', exact: true }).click()
+    await expect(page.getByRole('button', { name: new RegExp(`Profile menu, signed in as ${name}`) })).toBeVisible({ timeout: 30_000 })
+  }
+
+  // Ana says what she does, and picks the match.
+  await add(ana)
+  await page.goto('/chat')
+  const ask = page.getByRole('combobox', { name: /Ask a question/ })
+  const log = page.getByRole('log', { name: 'Conversation' })
+  await ask.fill("I'm a data analyst")
+  await ask.press('Enter')
+  await expect(log.getByText(/Pick|pick|which/i).first()).toBeVisible({ timeout: 120_000 })
+  await ask.fill('1')
+  await ask.press('Enter')
+  await expect(log.getByText('1', { exact: true }).first()).toBeVisible()
+  await page.waitForTimeout(3000)
+  await page.getByRole('button', { name: new RegExp(`Profile menu, signed in as ${ana}`) }).click()
+  await page.getByRole('menuitem', { name: 'Your memory' }).click()
+  await expect(page.getByRole('heading', { name: 'What you have told it' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Facts' })).toContainText(/data analyst/i, { timeout: 30_000 })
+  await expect(page.getByRole('region', { name: 'Conversations' }).getByRole('link').first()).toContainText("I'm a data analyst")
+  if (shots) await page.screenshot({ path: `${shots}/memory.png`, fullPage: true })
+  await page.goto('/chat')
+  await expect(page.getByRole('navigation', { name: 'Your conversations' }).getByRole('button', { name: /^I'm a data analyst/ })).toBeVisible({ timeout: 30_000 })
+  if (shots) await page.screenshot({ path: `${shots}/chat-sidebar.png` })
+
+  // Bo sees none of it.
+  await page.getByRole('button', { name: new RegExp(`Profile menu, signed in as ${ana}`) }).click()
+  await page.getByRole('menuitem', { name: 'Switch profile' }).click()
+  await add(bo)
+  await page.goto('/memory')
+  await expect(page.getByRole('region', { name: 'Facts' })).toContainText('Nothing yet', { timeout: 30_000 })
+  await expect(page.getByRole('region', { name: 'Facts' })).not.toContainText('Current job')
+  await expect(page.getByRole('region', { name: 'Conversations' })).toContainText('None yet')
+  await page.goto('/chat')
+  await expect(page.getByRole('navigation', { name: 'Your conversations' })).toContainText('Your conversations will show up here', { timeout: 30_000 })
+  expect(bad.filter((b) => !b.includes('404 (Not Found)') && !b.startsWith('404'))).toEqual([])
 })

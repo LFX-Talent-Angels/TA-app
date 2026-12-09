@@ -112,6 +112,87 @@ export interface SessionErased {
   history_deleted: boolean
 }
 
+// --- web chat (TA-agents api/chat.py, api/llm_settings.py) ---------------------------------
+export interface ChatRequest {
+  session_id?: string | null
+  text: string
+}
+export interface ChatResponse {
+  session_id: string
+  /** Markdown, as the terminal prints it. */
+  text: string
+  kind: 'chat' | 'command' | 'capability'
+  capability: string | null
+  /** The engine's dict when a capability or slash command ran (map, discover, roadmap, successors). */
+  output: Record<string, unknown> | null
+  results: AgentResult[]
+  pending_count: number
+  /** What this reply asks for: a numbered pick, or a yes/no. */
+  pending: 'choice' | 'confirm' | null
+  bound_label: string | null
+  source_note: string | null
+  /** File names written under the server's TA home. */
+  files: string[]
+  usage: UsageInfo | null
+  /** "login": open the key dialog. "model_pick": open the model dialog. */
+  request: 'login' | 'model_pick' | null
+}
+export interface CommandInfo {
+  name: string
+  args: string
+  description: string
+}
+export interface LlmProvider {
+  id: string
+  label: string
+  default_model: string
+  model_hint: string
+  key_env: string | null
+  extras: { name: string; default: string }[]
+}
+export interface LlmSettings {
+  enabled: true
+  providers: LlmProvider[]
+  current: { provider: string; preset: string; model: string; answer_mode: string; reasoning: boolean }
+  /** Key names map to set/not set only; base URLs and versions also carry their value. */
+  keys: Record<string, { set: boolean; source: 'shell' | 'llm.env' | '.env' | 'none'; value?: string }>
+  llm_error: string | null
+  saved_file: boolean
+  warnings?: string[]
+}
+export interface LlmSettingsIn {
+  provider: string
+  model?: string
+  /** Write-only. Leave out to keep the key already set. */
+  key?: string | null
+  extras?: Record<string, string>
+  answer_mode?: string | null
+  reasoning?: boolean | null
+}
+
+// --- profiles (TA-agents api/profiles.py; TA_AUTH_MODE=local) -----------------------------
+export interface Profile {
+  id: string
+  display_name: string
+  created_at: string
+}
+export interface Fact {
+  key: string
+  kind: 'goal' | 'current' | 'rejected' | 'other'
+  text: string
+}
+export interface Me {
+  profile: Profile
+  facts: Fact[]
+  sessions: number
+  remembered_turns: number
+}
+export interface SessionInfo {
+  id: string
+  title: string
+  updated_at: string
+}
+
 // --- engine inputs (engine/inputs.py) -------------------------------------------------
 export interface LocateRequest {
   text: string

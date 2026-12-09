@@ -7,7 +7,9 @@
 //    three SAMPLE neighbours so Expand has something new to merge;
 //  - route mode returns map-route.json (synthetic);
 //  - "chef" as the start/from/skill returns an ambiguous suite, to demo the picker.
-import type { DiscoverRequest, MapRequest, MapResponse, NodeRef, PathfindRequest, PathfindResponse, QueryRequest, JobState, QueryResponse, SuccessorsRequest, SuccessorsResponse } from './types'
+import { ApiError } from './errors'
+import { getProfile } from './profile'
+import type { ChatRequest, Fact, Me, Profile, SessionInfo, ChatResponse, DiscoverRequest, LlmSettings, LlmSettingsIn, MapRequest, MapResponse, NodeRef, PathfindRequest, PathfindResponse, QueryRequest, JobState, QueryResponse, SuccessorsRequest, SuccessorsResponse } from './types'
 
 const MOCK_SESSION = 'mock-session'
 
@@ -50,6 +52,52 @@ async function chefCandidates() {
   return (loc.results.find((r) => r.suite === 'bls')?.nodes ?? []).map((n) => ({ id: n.id, label: n.pref_label, kind: n.kind }))
 }
 
+const result = (r: QueryResponse) => (r.results.length ? r.results : [r.result])
+
+async function chatReply(text: string): Promise<ChatResponse> {
+  const q = await fx<QueryResponse>('query')
+  const base: ChatResponse = { session_id: MOCK_SESSION, text: '', kind: 'chat', capability: null, output: null, results: [], pending_count: 0, pending: null, bound_label: null, source_note: null, files: [], usage: q.usage, request: null }
+  const t = text.trim()
+  const slash = /^\/(\S+)\s*(.*)$/.exec(t)
+  if (slash) {
+    const [, name, arg] = slash
+    if (name === 'help') return { ...base, kind: 'command', text: (await fx<{ help: string }>('chat-help')).help }
+    if (name === 'connect' || name === 'login') return { ...base, kind: 'command', request: 'login' }
+    if (name === 'model') return { ...base, kind: 'command', request: 'model_pick' }
+    if (name === 'map' || name === 'successors' || name === 'roadmap') {
+      const output = (await fx<Record<string, unknown>>(name === 'map' ? (arg.includes('--route') ? 'map-route' : 'map') : name)) as Record<string, unknown>
+      const files = name === 'map' ? ['map.json', 'map.html'] : [`${name}.json`, `${name}.html`]
+      return { ...base, kind: 'capability', capability: name, output, files, usage: null, text: `Sample ${name} for "${arg}". The full result is in the files below.` }
+    }
+    if (name === 'discover' || name === 'tag') return { ...base, kind: 'command', text: 'That reads a file on the server, so it is off in sample data.' }
+    return { ...base, kind: 'command', text: `${t.split(' ')[0]} isn't a command. /help lists the ones I know.` }
+  }
+  if (ID.test(t)) {
+    const p = await pickedNode(t)
+    return { ...base, text: p.answer, capability: 'locate', results: result(p), usage: p.usage }
+  }
+  if (/^\d$/.test(t)) return { ...base, text: `Picked option ${t}. (Sample data: the same answer comes back.)`, results: result(q).slice(0, 1) }
+  const pick = /^(.+) in (ESCO|O\*NET|SFIA|BLS|JobTech)$/.exec(t)
+  if (pick) {
+    const suite = ({ ESCO: 'esco', 'O*NET': 'onet', SFIA: 'sfia', BLS: 'bls', JobTech: 'jobtech' } as Record<string, string>)[pick[2]]
+    const hit = (await knownNodes()).find((n) => n.suite === suite && n.pref_label.toLowerCase() === pick[1].toLowerCase())
+    if (hit) {
+      const p = await pickedNode(hit.id)
+      return { ...base, text: p.answer, capability: 'locate', results: result(p), usage: p.usage }
+    }
+  }
+  const key = /chef/i.test(t) ? 'locate' : 'query'
+  const r = await fx<QueryResponse>(key)
+  return { ...base, pending: /^\s*\d+\.\s/m.test(r.answer) || r.results.some((x) => x.warnings.includes('ambiguous')) ? 'choice' : null, text: r.answer, capability: r.capability, results: result(r), usage: r.usage }
+}
+
+let llmMock: LlmSettings | null = null
+
+async function llmSettings(): Promise<LlmSettings> {
+  llmMock ??= await fx<LlmSettings>('llm-settings')
+  return llmMock
+}
+
 async function mockJob(id: string) {
   const done = await fx<JobState>('job')
   const j = jobs.get(id) ?? { t0: Date.now(), cancelled: false }
@@ -62,8 +110,75 @@ async function mockJob(id: string) {
   return { ...done, id, status: 'running', finished_at: null, result: null, progress: [`${step}/${total} units tagged`], step: { label: done.step?.label ?? 'tagging', done: step, total } }
 }
 
+// --- sample profiles (opt-in: localStorage ta.mockProfiles = "1"), so the profile screens demo
+// without a server in local mode. Two people with different memory and conversations.
+const mockProfiles = (): boolean => {
+  try {
+    return localStorage.getItem('ta.mockProfiles') === '1'
+  } catch {
+    return false
+  }
+}
+const PEOPLE: Profile[] = [
+  { id: 'ana', display_name: 'Ana', created_at: '2026-12-01T09:00:00Z' },
+  { id: 'bo', display_name: 'Bo', created_at: '2026-12-02T09:00:00Z' },
+]
+const memory: Record<string, Fact[]> = {
+  ana: [
+    { key: 'a000000001', kind: 'current', text: 'Current job (esco): data analyst' },
+    { key: 'a000000002', kind: 'goal', text: 'Goal: data scientist' },
+  ],
+  bo: [{ key: 'b000000001', kind: 'rejected', text: 'Not your job (you said so): nurse assistant' }],
+}
+const threads: Record<string, SessionInfo[]> = {
+  ana: [
+    { id: 'ana-1', title: 'compare web developer and software developer', updated_at: '2026-12-05T10:00:00Z' },
+    { id: 'ana-2', title: 'path from data analyst to data scientist', updated_at: '2026-12-04T10:00:00Z' },
+  ],
+  bo: [{ id: 'bo-1', title: 'what is the pay for midwives in BLS?', updated_at: '2026-12-03T10:00:00Z' }],
+}
+
+function profileRoutes(method: string, path: string, body: unknown): unknown {
+  if (!mockProfiles()) throw new ApiError(404, 'Profiles need TA_AUTH_MODE=local on the server.')
+  const me = getProfile() ?? ''
+  if (method === 'GET' && path === '/v1/profiles') return PEOPLE
+  if (method === 'POST' && path === '/v1/profiles') {
+    const name = (body as { display_name: string }).display_name
+    const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'user'
+    const made = { id, display_name: name, created_at: new Date().toISOString() }
+    PEOPLE.push(made)
+    memory[id] = []
+    threads[id] = []
+    return made
+  }
+  if (method === 'DELETE' && path.startsWith('/v1/profiles/')) {
+    const id = path.split('/')[3]
+    PEOPLE.splice(PEOPLE.findIndex((p) => p.id === id), 1)
+    return { id, erased: true }
+  }
+  const profile = PEOPLE.find((p) => p.id === me)
+  if (!profile) throw new ApiError(401, 'Choose a profile first: send X-TA-User.')
+  if (method === 'GET' && path === '/v1/me') {
+    const out: Me = { profile, facts: memory[me] ?? [], sessions: (threads[me] ?? []).length, remembered_turns: 3 * (threads[me] ?? []).length }
+    return out
+  }
+  if (method === 'DELETE' && path.startsWith('/v1/me/facts/')) {
+    memory[me] = (memory[me] ?? []).filter((f) => f.key !== path.split('/')[4])
+    return { forgotten: true }
+  }
+  if (method === 'GET' && path === '/v1/sessions') return threads[me] ?? []
+  throw new ApiError(404, 'no sample route')
+}
+
 export async function mockResponse(method: string, path: string, body?: unknown): Promise<unknown> {
   const key = `${method} ${path}`
+  if (path === '/v1/profiles' || path.startsWith('/v1/profiles/') || path === '/v1/me' || path.startsWith('/v1/me/') || (method === 'GET' && path === '/v1/sessions')) {
+    return profileRoutes(method, path, body)
+  }
+  if (method === 'DELETE' && path.startsWith('/v1/sessions/') && mockProfiles()) {
+    const id = path.split('/')[3]
+    for (const k of Object.keys(threads)) threads[k] = threads[k].filter((t) => t.id !== id)
+  }
   if (key === 'GET /v1/health') return fx('health')
   if (key === 'GET /v1/capabilities') return fx('manifest')
   if (key === 'POST /v1/query' || key === 'POST /v1/capabilities/locate' || key === 'POST /v1/capabilities/connect') {
@@ -97,6 +212,23 @@ export async function mockResponse(method: string, path: string, body?: unknown)
     const known = (await knownNodes()).find((n) => n.id === start)
     if (known) Object.assign(rerooted.nodes[0], { label: known.pref_label, kind: known.kind, suite: known.suite })
     return rerooted
+  }
+  if (key === 'POST /v1/chat') return chatReply((body as ChatRequest).text)
+  if (key === 'GET /v1/chat/commands') return fx('chat-commands')
+  if (method === 'GET' && /^\/v1\/chat\/[^/]+\/turns$/.test(path)) return []
+  if (method === 'POST' && /^\/v1\/chat\/[^/]+\/cancel$/.test(path)) return { cancelled: false }
+  if (key === 'GET /v1/settings/llm') return llmSettings()
+  if (key === 'POST /v1/settings/llm/test') return { ok: true, message: 'the model answered (sample data)' }
+  if (key === 'PUT /v1/settings/llm') {
+    const b = body as LlmSettingsIn
+    const cur = await llmSettings()
+    const model = b.model || cur.providers.find((p) => p.id === b.provider)?.default_model || ''
+    llmMock = { ...cur, current: { provider: b.provider === 'none' ? 'none' : 'litellm', preset: b.provider, model, answer_mode: b.answer_mode ?? cur.current.answer_mode, reasoning: b.reasoning ?? cur.current.reasoning }, saved_file: true }
+    return { ...llmMock, warnings: [] }
+  }
+  if (key === 'DELETE /v1/settings/llm') {
+    llmMock = null
+    return llmSettings()
   }
   if (key === 'POST /v1/capabilities/pathfind') {
     const p = await fx<PathfindResponse>('pathfind')

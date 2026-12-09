@@ -1,19 +1,14 @@
 import { mockResponse } from './mock'
+import { ApiError } from './errors'
+import { getProfile } from './profile'
 import { API_URL, getSettings, updateSettings } from './settings'
 import type {
-  DiscoverRequest, DiscoverResponse, HealthResponse, JobState, Manifest, MapRequest, MapResponse,
+  ChatRequest, ChatResponse, CommandInfo, Me, Profile, SessionInfo, DiscoverRequest, DiscoverResponse, HealthResponse, LlmSettings, LlmSettingsIn, JobState, Manifest, MapRequest, MapResponse,
   PathfindRequest, PathfindResponse, QueryRequest, QueryResponse, RoadmapRequest, RoadmapResponse, RunRequest,
   SessionCreated, SessionErased, SessionHistory, SuccessorsRequest, SuccessorsResponse, TagRequest,
 } from './types'
 
-export class ApiError extends Error {
-  readonly status: number
-  constructor(status: number, message: string) {
-    super(message)
-    this.name = 'ApiError'
-    this.status = status
-  }
-}
+export { ApiError } from './errors'
 
 async function call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const { mock, fallback } = getSettings()
@@ -23,7 +18,10 @@ async function call<T>(method: string, path: string, body?: unknown, signal?: Ab
     res = await fetch(API_URL + path, {
       method,
       signal,
-      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      headers: {
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(getProfile() ? { 'X-TA-User': getProfile() as string } : {}),
+      },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch (err) {
@@ -51,7 +49,19 @@ export const api = {
   health: (signal?: AbortSignal) => call<HealthResponse>('GET', '/v1/health', undefined, signal),
   capabilities: () => call<Manifest>('GET', '/v1/capabilities'),
 
-  // chat turns (may call the model to phrase the answer)
+  // the terminal chat over HTTP: slash commands, compare, successors, pending yes/no, picks
+  chat: (b: ChatRequest, signal?: AbortSignal) => post<ChatResponse>('/v1/chat', b, signal),
+  chatTurns: (id: string) => call<{ text: string; response: ChatResponse }[]>('GET', `/v1/chat/${enc(id)}/turns`),
+  cancelChat: (id: string) => post<{ cancelled: boolean }>(`/v1/chat/${enc(id)}/cancel`, undefined),
+  chatCommands: () => call<CommandInfo[]>('GET', '/v1/chat/commands'),
+
+  // model settings (403 unless the server allows them; keys are write-only)
+  llmSettings: () => call<LlmSettings>('GET', '/v1/settings/llm'),
+  testLlm: (b: LlmSettingsIn) => post<{ ok: boolean; message: string }>('/v1/settings/llm/test', b),
+  saveLlm: (b: LlmSettingsIn) => call<LlmSettings>('PUT', '/v1/settings/llm', b),
+  revertLlm: () => call<LlmSettings>('DELETE', '/v1/settings/llm'),
+
+  // chat turns (older route; the Chat screen uses `chat`)
   query: (b: QueryRequest, signal?: AbortSignal) => post<QueryResponse>('/v1/query', b, signal),
   locate: (b: QueryRequest, signal?: AbortSignal) => post<QueryResponse>('/v1/capabilities/locate', b, signal),
   connect: (b: QueryRequest, signal?: AbortSignal) => post<QueryResponse>('/v1/capabilities/connect', b, signal),
@@ -67,6 +77,14 @@ export const api = {
   startJob: (b: RunRequest<TagRequest> | RunRequest) => post<JobState>('/v1/jobs', b),
   jobStatus: (id: string, signal?: AbortSignal) => call<JobState>('GET', `/v1/jobs/${enc(id)}`, undefined, signal),
   cancelJob: (id: string) => post<JobState>(`/v1/jobs/${enc(id)}/cancel`, undefined),
+
+  // profiles: 404 means the server is not in local mode (one shared memory)
+  profiles: () => call<Profile[]>('GET', '/v1/profiles'),
+  createProfile: (display_name: string) => post<Profile>('/v1/profiles', { display_name }),
+  deleteProfile: (id: string, confirm: string) => call<{ id: string }>('DELETE', `/v1/profiles/${enc(id)}`, { confirm }),
+  me: () => call<Me>('GET', '/v1/me'),
+  forgetFact: (key: string) => call<{ forgotten: boolean }>('DELETE', `/v1/me/facts/${enc(key)}`),
+  sessions: () => call<SessionInfo[]>('GET', '/v1/sessions'),
 
   // sessions
   createSession: () => post<SessionCreated>('/v1/sessions', undefined),

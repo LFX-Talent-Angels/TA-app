@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAsync } from '@/hooks/use-async'
+import { explainReasons } from '@/lib/reasons'
 import { nodeHref, statusLabel, suiteLabel } from '@/lib/suites'
 
 interface Query { from: string; to: string; suites: string[] }
@@ -59,8 +60,7 @@ function Routes({ p, suite }: { p: PathfindSuite; suite: string }) {
   const routes = p.routes ?? []
   if (routes.length === 0) return <p className="text-sm text-muted-foreground">No bridging routes found in {suiteLabel(suite)}.</p>
   const shown = all ? routes : routes.slice(0, 5)
-  // The map's route mode reads names, not node ids (a live API limit), so the link carries the labels.
-  const map = p.start && p.target ? `/map?route_from=${encodeURIComponent(p.start.label)}&route_to=${encodeURIComponent(p.target.label)}&suites=${suite}` : null
+  const map = p.start && p.target ? `/map?route_from=${encodeURIComponent(p.start.id)}&route_to=${encodeURIComponent(p.target.id)}&suites=${suite}` : null
   return (
     <div className="space-y-3">
       <ul className="space-y-2">
@@ -126,7 +126,7 @@ function Order({ rm, rmLoading, rmError, p, suite }: { rm: RoadmapResponse | und
                   <Link to={nodeHref(i.id)} className="font-medium underline-offset-2 hover:underline">{i.label}</Link>
                   {i.stated_prerequisite && <Badge variant="secondary" className="ml-2">Stated prerequisite</Badge>}
                   {i.levels && <span className="ml-2 text-xs text-muted-foreground">level {i.levels.from ?? 'none'} {'→'} {i.levels.to}</span>}
-                  {i.reasons.length > 0 && <span className="block text-xs text-muted-foreground">{i.reasons.join('; ')}</span>}
+                  {i.reasons.length > 0 && <span className="block text-xs text-muted-foreground">{explainReasons(i.reasons)}</span>}
                 </li>
               ))}
             </ul>
@@ -152,13 +152,13 @@ function Order({ rm, rmLoading, rmError, p, suite }: { rm: RoadmapResponse | und
   )
 }
 
-function SuitePath({ suite, p, rm, rmLoading, rmError, setSide }: { suite: string; p: PathfindSuite; rm: RoadmapResponse | undefined; rmLoading: boolean; rmError?: string; setSide: (side: 'from' | 'to', name: string, suite: string) => void }) {
+function SuitePath({ suite, p, rm, rmLoading, rmError, setSide }: { suite: string; p: PathfindSuite; rm: RoadmapResponse | undefined; rmLoading: boolean; rmError?: string; setSide: (side: 'from' | 'to', id: string, suite: string) => void }) {
   if (p.status === 'ambiguous' && p.candidates?.length) {
     const side = p.side === 'to' || p.side === 'target' ? 'to' : 'from'
     return (
       <div className="space-y-2">
         <p className="text-sm text-muted-foreground">{suiteLabel(suite)} found several matches for the {side === 'to' ? 'destination' : 'starting job'}.</p>
-        <DisambiguationPicker title={suiteLabel(suite)} candidates={p.candidates.map((c) => ({ id: c.id, label: c.label, kind: 'Occupation', suite }))} onPick={(c) => setSide(side, c.label, suite)} />
+        <DisambiguationPicker title={suiteLabel(suite)} candidates={p.candidates.map((c) => ({ id: c.id, label: c.label, kind: 'Occupation', suite }))} onPick={(c) => setSide(side, c.id, suite)} />
       </div>
     )
   }
@@ -244,7 +244,7 @@ export function PathPage() {
               rm={roadmap.data ?? undefined}
               rmLoading={roadmap.loading}
               rmError={roadmap.error}
-              setSide={(side, name, suite) => go({ ...q, [side]: name, suites: [suite] })}
+              setSide={(side, id, suite) => go({ ...q, [side]: id, suites: [suite] })}
             />
           </div>
           <p className="text-xs text-muted-foreground">{path.data.meaning}</p>
