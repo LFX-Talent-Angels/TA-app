@@ -1,5 +1,4 @@
-import type { DiscoverResponse, DiscoverSummary } from '@/api/types'
-import { suiteLabel } from './suites'
+import type { DiscoverSummary } from '@/api/types'
 
 export const EXAMPLE_ITEMS = [
   'web developer',
@@ -46,37 +45,4 @@ const FIELDS: [keyof DiscoverSummary, string][] = [
 /** What changed between two runs, for the before/after line. Unchanged fields are left out. */
 export function summaryDelta(before: DiscoverSummary, after: DiscoverSummary) {
   return FIELDS.filter(([k]) => before[k] !== after[k]).map(([k, label]) => ({ label, before: before[k] as number, after: after[k] as number }))
-}
-
-const cell = (v: unknown) => {
-  const s = v === null || v === undefined ? '' : String(v)
-  return /[",\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s
-}
-const row = (cells: unknown[]) => cells.map(cell).join(',')
-
-/** Items, links and connectors as one CSV: three tables, each with a header row, split by a blank line. */
-export function toCsv(d: DiscoverResponse): string {
-  const items = [
-    row(['item', 'status', 'resolved_in', 'unclear_in', 'connected', 'not_in_any_taxonomy']),
-    ...d.items.map((i) => row([i.item, i.status, i.resolved_in.map(suiteLabel).join('; '), i.unclear_in.map(suiteLabel).join('; '), i.connected ? 'yes' : 'no', i.not_in_any_taxonomy ? 'yes' : 'no'])),
-  ]
-  const links = [
-    row(['link_a', 'link_b', 'relation', 'strength', 'suite']),
-    ...d.links.map((l) => row([l.a, l.b, l.relation, l.strength, l.suite])),
-  ]
-  const connectors = [
-    row(['connector', 'kind', 'suite', 'item_count', 'items', 'broad', 'tool_only']),
-    ...d.connectors.map((c) => row([c.label, c.kind, c.suite, c.item_count, c.items.map((i) => i.item).join('; '), c.broad ? 'yes' : 'no', c.tool_only ? 'yes' : 'no'])),
-  ]
-  return [items, links, connectors].map((t) => t.join('\n')).join('\n\n') + '\n'
-}
-
-/** Saves text as a file in the browser. */
-export function download(name: string, text: string, type: string) {
-  const url = URL.createObjectURL(new Blob([text], { type }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = name
-  a.click()
-  URL.revokeObjectURL(url)
 }

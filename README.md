@@ -9,8 +9,8 @@ project-wide docs, onboarding, and rules, see
 ## Status
 
 Step 1 of the platform UI (ADR-0010): React + Vite + TypeScript (strict) + Tailwind CSS v4 +
-shadcn/ui + react-router. Built: app shell, Ctrl K palette, API client with a sample-data mode,
-and Settings. The other screens are placeholders.
+shadcn/ui + react-router. One screen: a chat with a canvas beside it (maps, paths, market lists,
+node cards, and the tag workbench for attached files), plus Settings and Your memory.
 
 The app talks only to the [`TA-agents`](https://github.com/LFX-Talent-Angels/TA-agents) FastAPI
 edge. It never queries taxonomy graphs directly.
@@ -25,7 +25,7 @@ npm run dev              # http://localhost:5173
 
 **Sample data (no backend).** Run with `VITE_TA_MOCK=1 npm run dev`, or switch on "Use sample data"
 in Settings (saved in localStorage). Responses are recorded real API runs in `src/fixtures/`
-(`roadmap.json`, `health.json` and `job.json` are hand-made). "Fall back to sample data" in
+(`roadmap.json`, `health.json`, `job.json` and `tag-rows.json` are hand-made). "Fall back to sample data" in
 Settings serves them only when the API is unreachable.
 
 **Against a local API.** In `TA-agents`:
@@ -44,7 +44,13 @@ npm run build && npm run lint && npm test && npm run e2e   # e2e builds and runs
 
 First e2e run: `npx playwright install chromium`.
 
-**Live test** (needs the API from above, with Neo4j up, and `TA_JOBS_ENABLED=1` plus a `TA_TAG_ROOT` holding an `uca-curriculum` folder):
+**Attaching files** needs `TA_JOBS_ENABLED=1` on the API: the paperclip appears when `/v1/health`
+says so. Uploads go under `TA_TAG_ROOT`.
+
+**Live test** (needs the API from above on port 8000, Neo4j up, and `TA_JOBS_ENABLED=1` with a
+scratch `TA_AGENTS_HOME` and `TA_TAG_ROOT`; allow `http://localhost:5173` in `TA_CORS_ORIGINS`). It
+makes a few model calls and uploads `../docs/plans/samples/sample-curriculum.xlsx` from the
+workspace (`TA_SAMPLE_XLSX` names another):
 
 ```bash
 TA_LIVE=1 npx playwright test -c playwright.live.config.ts

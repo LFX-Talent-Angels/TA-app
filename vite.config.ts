@@ -5,6 +5,12 @@ import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  resolve: { alias: { '@': path.resolve(import.meta.dirname, 'src') } },
+  build: { manifest: true }, // read by scripts/check-bundle.mjs
+  resolve: {
+    alias: {
+      '@': path.resolve(import.meta.dirname, 'src'),
+      'three/webgpu': path.resolve(import.meta.dirname, 'src/lib/no-webgpu.ts'),
+    },
+  },
   test: { include: ['src/**/*.test.ts'] },
 })

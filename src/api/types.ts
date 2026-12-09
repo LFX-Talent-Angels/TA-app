@@ -82,6 +82,10 @@ export interface HealthResponse {
   llm_provider: string
   llm_model: string
   llm_error: string | null
+  /** Upload and tagging are on (TA_JOBS_ENABLED=1). */
+  jobs_enabled?: boolean
+  /** The server may call the model in a job: first runs and "Search again". */
+  jobs_allow_model?: boolean
 }
 export interface SessionCreated {
   session_id: string
@@ -441,7 +445,9 @@ export interface SuccessorEdge {
   kind: 'stated' | 'policy'
   reason: string
 }
+/** Also what `predecessors` answers, with `direction: 'before'`. */
 export interface SuccessorsResponse {
+  direction?: 'before'
   policy: string
   meaning: string
   x: string
@@ -543,25 +549,6 @@ export interface DiscoverResponse {
   warnings: string[]
 }
 
-/** tagging/models.py RunSummary: `result.output` of a finished `tag` job. */
-export interface RunSummary {
-  project: string
-  profile: string
-  documents: string[]
-  units: number
-  /** suite -> status -> count, e.g. { esco: { review: 3 } } */
-  counts: Record<string, Record<string, number>>
-  reused: number
-  searched: number
-  outputs: string[]
-  seconds: number
-  warnings: string[]
-  model_calls: number
-  cost_usd: number | null
-  reviews_applied: number
-  retried: number
-}
-
 // --- run / jobs (engine/registry.py, engine/jobs.py) ----------------------------------
 export interface RunResult {
   status: string
@@ -585,6 +572,92 @@ export interface JobState {
   progress: string[]
   step: { label: string; done: number; total: number } | null
   result: RunResult | null
+}
+
+// --- tag projects (TA-agents api/tag_projects.py) -------------------------------------
+export interface TagUpload {
+  id: string
+  filename: string
+  kind: 'xlsx' | 'csv' | 'json'
+  sheets: string[]
+  columns: string[]
+  rows: number
+  /** What the copy with tag columns cannot keep. */
+  losses: string[]
+  warnings: string[]
+  /** What `POST /v1/jobs` takes as `path`. */
+  path: string
+}
+export type TagVerdict = 'accepted' | 'review' | 'adjacent' | 'gap' | 'human_accepted' | 'human_gap' | 'n/a' | 'unavailable' | 'error'
+export interface TagRef {
+  id: string
+  label: string
+}
+export interface TagCell {
+  verdict: TagVerdict
+  /** The words to show: "Accepted", "Needs review", "Changed by you", ... */
+  status: string
+  tags: TagRef[]
+  alternatives: (TagRef & { index: number })[]
+  /** Tag id -> the part of the line it covers (partial verdicts). */
+  covers: Record<string, string>
+  missing_skill: string | null
+  /** Send back with a decision: a stale one is refused. */
+  base_fp: string
+  changed_by_you: boolean
+  retry_pending: boolean
+}
+export interface TagRow {
+  row_id: string
+  unit_key: string
+  source_row: number | null
+  text: string
+  context: string[]
+  /** Empty until the tag job ends. */
+  taxonomies: Record<string, TagCell>
+}
+export interface TagRows {
+  id: string
+  filename: string
+  suites: string[]
+  total: number
+  offset: number
+  limit: number
+  rows: TagRow[]
+}
+export type TagAction = 'approve' | 'use_alt' | 'mark_gap' | 'use_my_tag' | 'retry' | 'reject'
+export interface TagDecision {
+  unit_key: string
+  suite: string
+  action: TagAction
+  base_fp: string
+  alt_index?: number
+  alt_ids?: string[]
+  hint?: string
+}
+export interface TagDecisionResult {
+  applied: number
+  warnings: string[]
+  unapplied: { unit_key: string; suite: string }[]
+  /** The touched rows, as they are now. */
+  rows: TagRow[]
+  /** The rebuild of the download files, or null when nothing was applied. */
+  job: { id: string; status: JobStatus; capability: string } | null
+}
+export type TagFileKind = 'original' | 'tagged' | 'review' | 'gaps'
+export interface TagFile {
+  kind: TagFileKind
+  filename: string
+  size: number
+  time: string
+  /** Older than the newest decision. */
+  stale: boolean
+  notes: string[]
+}
+export interface TagFiles {
+  files: TagFile[]
+  /** Starts the rebuild again; null before any answer. */
+  job_input: Record<string, unknown> | null
 }
 
 // --- GET /v1/capabilities -------------------------------------------------------------

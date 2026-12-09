@@ -1,24 +1,23 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react'
-import { Loader2 } from 'lucide-react'
 import { api } from '@/api/client'
 import type { MapResponse } from '@/api/types'
+import { ExportMenu } from '@/components/export-menu'
+import type { Graph3DHandle } from '@/components/graph-3d'
 import { CanvasScope } from '@/components/node-link'
-import { GraphList } from '@/components/graph-list'
-import { GraphStage } from '@/components/graph-stage'
-import { NodePanel } from '@/components/node-panel'
 import { ScopeControl } from '@/components/scope-control'
+import { Stage3D } from '@/components/stage-3d'
 import { SuiteStatus } from '@/components/suite-status'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import type { Artifact } from '@/lib/artifacts'
 import { artifacts } from '@/lib/artifacts'
+import { graphPng, mapCsv, saveFile, toJson } from '@/lib/export'
 import { fromMap, mergeGraph, type Graph } from '@/lib/graph'
 import { suitesParam, useScope } from '@/lib/scope'
 import { suiteLabel } from '@/lib/suites'
 import { useWorkspace } from '@/components/workspace'
 
-const BIG = 150
 const EMPTY: Graph = { nodes: [], edges: [] }
 
 function Rerun({ map, onRun }: { map: MapResponse; onRun: () => void }) {
@@ -62,12 +61,12 @@ export function MapPanel({ artifact }: { artifact: Artifact }) {
   const { requestComposer } = useWorkspace()
   const [scopeOpen, setScopeOpen] = useState(false)
   const scopeRef = useRef<HTMLButtonElement>(null)
+  const drawing = useRef<Graph3DHandle>(null)
 
   const graph = useMemo(() => {
     const base = map ? fromMap(map) : EMPTY
     return artifact.expansions.reduce((g, batch) => mergeGraph(g, batch as unknown as Graph), base)
   }, [map, artifact.expansions])
-  const node = graph.nodes.find((n) => n.id === selected) ?? null
 
   async function expand(id: string, level: number) {
     setExpanding(id)
@@ -89,50 +88,57 @@ export function MapPanel({ artifact }: { artifact: Artifact }) {
   if (!map) return <p className="text-sm text-muted-foreground">No map data for this tab yet.</p>
 
   const start = map.nodes.find((n) => n.id === map.query)?.label ?? map.query
+  // A re-run is a new map: it assembles again.
+  const run = `${artifact.turnId}|${map.query}|${map.depth}|${map.breadth}|${map.nodes.length}`
   const searched = Object.entries(map.suites).filter(([, x]) => x.status !== 'not_searched').map(([k]) => suiteLabel(k)).join(', ')
+
+  const head = (
+    <>
+      <h2 className="font-serif text-[21px] font-semibold leading-tight">{start}</h2>
+      <p data-testid="graph-counts" className="text-[13px] text-muted-foreground">
+        {graph.nodes.length} nodes, {graph.edges.length} links{searched ? ` from ${searched}` : ''}, {map.depth} {map.depth === 1 ? 'step' : 'steps'} out.
+        {map.nodes.some((n) => n.on_route) ? ' The route is highlighted and its stops are numbered.' : ''}{' '}
+        <Popover open={scopeOpen} onOpenChange={setScopeOpen}>
+          <PopoverTrigger ref={scopeRef} className="rounded px-1 text-foreground hover:bg-muted aria-expanded:bg-muted">Scope</PopoverTrigger>
+          <PopoverContent><Rerun map={map} onRun={() => setScopeOpen(false)} /></PopoverContent>
+        </Popover>
+      </p>
+    </>
+  )
 
   return (
     <CanvasScope>
+      <ExportMenu
+        items={() => [
+          graphPng(drawing, artifact.title, graph.nodes.map((n) => n.suite)),
+          { label: 'CSV (one row per link)', run: () => saveFile(artifact.title, 'csv', mapCsv(graph)) },
+          { label: 'JSON', run: () => saveFile(artifact.title, 'json', toJson(map)) },
+        ]}
+      />
       <div className="space-y-4">
-        <div>
-          <h2 className="font-serif text-[21px] font-semibold leading-tight">{start}</h2>
-          <p data-testid="graph-counts" className="text-[13px] text-muted-foreground">
-            {graph.nodes.length} nodes, {graph.edges.length} links{searched ? ` from ${searched}` : ''}, {map.depth} {map.depth === 1 ? 'step' : 'steps'} out.
-            {map.nodes.some((n) => n.on_route) ? ' The route is highlighted and its stops are numbered.' : ''}
-            {graph.nodes.length > BIG ? ' This is a large map: labels appear as you zoom in.' : ''}{' '}
-            <Popover open={scopeOpen} onOpenChange={setScopeOpen}>
-              <PopoverTrigger ref={scopeRef} className="rounded px-1 text-foreground hover:bg-muted aria-expanded:bg-muted">Scope</PopoverTrigger>
-              <PopoverContent><Rerun map={map} onRun={() => setScopeOpen(false)} /></PopoverContent>
-            </Popover>
-          </p>
-        </div>
         {graph.nodes.length > 0 ? (
-          <GraphStage
-            nodes={graph.nodes}
-            edges={graph.edges}
-            layout="concentric"
+          <Stage3D
+            key={run}
+            memo={`${artifact.id}|${run}`}
+            graph={graph}
+            mode="map"
             selectedId={selected}
-            onSelect={setSelected}
-            label={`Graph of ${graph.nodes.length} nodes and ${graph.edges.length} links. A list view follows.`}
-            panel={node && (
-              <>
-                <NodePanel
-                  node={node}
-                  onClose={() => setSelected(null)}
-                  onAsk={(n) => requestComposer(`tell me about ${n.label}`, false, { nodeId: n.id, label: n.label })}
-                >
-                  <Button size="sm" onClick={() => void expand(node.id, node.level)} disabled={expanding !== null}>
-                    {expanding === node.id && <Loader2 className="animate-spin" aria-hidden />} Expand
-                  </Button>
-                </NodePanel>
-                {note && <p role="status" className="px-4 pb-3 text-[13px] text-muted-foreground">{note}</p>}
-              </>
-            )}
+            onSelect={(id) => {
+              setSelected(id)
+              setNote(null)
+            }}
+            head={head}
+            onExpand={(n) => void expand(n.id, n.level)}
+            expanding={expanding !== null}
+            note={note}
+            graphRef={drawing}
           />
         ) : (
-          <p className="text-muted-foreground">Nothing to draw for this start.</p>
+          <div className="space-y-2">
+            {head}
+            <p className="text-muted-foreground">Nothing to draw for this start.</p>
+          </div>
         )}
-        <GraphList graph={graph} selectedId={selected} onSelect={setSelected} />
         <SuiteStatus
           suites={map.suites}
           onPick={(_suite, c, side) => {
@@ -140,7 +146,6 @@ export function MapPanel({ artifact }: { artifact: Artifact }) {
             const text = !to ? `/map ${c.label}` : side === 'to' || side === 'target' ? `/map --route ${from} | ${c.label}` : `/map --route ${c.label} | ${to}`
             requestComposer(text, true)
           }}
-          noDataText="no data for this question."
           onChangeScope={() => {
             scopeRef.current?.scrollIntoView({ block: 'nearest' })
             setScopeOpen(true)

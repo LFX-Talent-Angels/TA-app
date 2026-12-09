@@ -18,6 +18,8 @@ export interface GNode {
 export interface GEdge extends GraphEdge {
   id: string
   onRoute?: boolean
+  /** A map crosswalk link: the code source it comes from. */
+  via?: string
 }
 
 export interface Graph {
@@ -28,7 +30,7 @@ export interface Graph {
 export const edgeId = (e: GraphEdge) => `${e.source}>${e.target}>${e.label}`
 
 /**
- * Adds `incoming` to `current`, skipping ids already present (Cytoscape rejects duplicates) and
+ * Adds `incoming` to `current`, skipping ids already present and
  * edges whose ends are not on screen. `added` is the number of new nodes.
  */
 export function mergeGraph(current: Graph, incoming: Graph): Graph & { added: number } {
@@ -69,7 +71,7 @@ export function fromMap(m: MapResponse, opts: MapOptions = {}): Graph {
     const g = toGraphEdge(e)
     const a = stops.get(g.source)
     const b = stops.get(g.target)
-    return { ...g, id: edgeId(g), onRoute: !opts.expansion && a !== undefined && b !== undefined && Math.abs(a - b) === 1 }
+    return { ...g, id: edgeId(g), via: e.source ?? undefined, onRoute: !opts.expansion && a !== undefined && b !== undefined && Math.abs(a - b) === 1 }
   })
   const { nodes: n, edges: ed } = mergeGraph({ nodes: [], edges: [] }, { nodes, edges })
   return { nodes: n, edges: ed }

@@ -9,14 +9,25 @@
 //  - "chef" as the start/from/skill returns an ambiguous suite, to demo the picker.
 import { ApiError } from './errors'
 import { getProfile } from './profile'
-import type { ChatRequest, Fact, Me, Profile, SessionInfo, ChatResponse, DiscoverRequest, LlmSettings, LlmSettingsIn, MapRequest, MapResponse, NodeRef, PathfindRequest, PathfindResponse, QueryRequest, JobState, QueryResponse, SuccessorsRequest, SuccessorsResponse } from './types'
+import type { ChatRequest, Fact, Me, Profile, SessionInfo, ChatResponse, DiscoverRequest, LlmSettings, LlmSettingsIn, MapRequest, MapResponse, NodeRef, PathfindRequest, PathfindResponse, QueryRequest, JobState, QueryResponse, SuccessorsRequest, SuccessorsResponse, TagDecision, TagDecisionResult, TagFileKind, TagFiles, TagRow, TagUpload } from './types'
 
 const MOCK_SESSION = 'mock-session'
 
-// A simulated tag job: running for ~5 s, then done. `jobs` is module state, so it survives reloads of
-// a page view only (a reload resets it and the job id is simply reported as running again).
+// A simulated tag job: running for ~2 s, then done. `jobs` is module state: after a reload an old
+// job id is reported as done.
 const jobs = new Map<string, { t0: number; cancelled: boolean }>()
-const JOB_SECONDS = 5
+const JOB_SECONDS = 2
+let jobSeq = 0
+const newJob = () => {
+  // Unique across reloads, as real job ids are: a repeated id would not be polled again.
+  const id = `mock-job-${Date.now().toString(36)}-${++jobSeq}`
+  jobs.set(id, { t0: Date.now(), cancelled: false })
+  return id
+}
+const jobRunning = (id: string) => {
+  const j = jobs.get(id)
+  return !!j && !j.cancelled && Date.now() - j.t0 < JOB_SECONDS * 1000
+}
 const ID = /^[a-z]+:[a-z]+:\S+$/i
 
 // Loaded on demand so the fixtures stay out of the main bundle.
@@ -64,12 +75,11 @@ async function chatReply(text: string): Promise<ChatResponse> {
     if (name === 'help') return { ...base, kind: 'command', text: (await fx<{ help: string }>('chat-help')).help }
     if (name === 'connect' || name === 'login') return { ...base, kind: 'command', request: 'login' }
     if (name === 'model') return { ...base, kind: 'command', request: 'model_pick' }
-    if (name === 'map' || name === 'successors' || name === 'roadmap') {
+    if (name === 'map' || name === 'successors' || name === 'predecessors' || name === 'roadmap') {
       const output = (await fx<Record<string, unknown>>(name === 'map' ? (arg.includes('--route') ? 'map-route' : 'map') : name)) as Record<string, unknown>
       const files = name === 'map' ? ['map.json', 'map.html'] : [`${name}.json`, `${name}.html`]
       return { ...base, kind: 'capability', capability: name, output, files, usage: null, text: `Sample ${name} for "${arg}". The full result is in the canvas.` }
     }
-    if (name === 'predecessors') return { ...base, kind: 'command', text: 'Sample data has no example of what comes before a skill yet.' }
     if (name === 'discover' || name === 'tag') return { ...base, kind: 'command', text: 'That reads a file on the server, so it is off in sample data.' }
     return { ...base, kind: 'command', text: `${t.split(' ')[0]} isn't a command. /help lists the ones I know.` }
   }
@@ -78,6 +88,11 @@ async function chatReply(text: string): Promise<ChatResponse> {
   if (path && !/chef/i.test(t)) {
     const output = await fx<Record<string, unknown>>('pathfind')
     return { ...base, capability: 'pathfind', output, text: `Sample path from ${path[1]} to ${path[2]}.` }
+  }
+  const before = /^(?:what comes before|what do i need before|prerequisites of) (.+?)\??$/i.exec(t)
+  if (before) {
+    const output = await fx<Record<string, unknown>>('predecessors')
+    return { ...base, capability: 'predecessors', output, text: `Sample predecessors for "${before[1]}". The full result is in the canvas.` }
   }
   if (/^connect these:/i.test(t)) {
     const output = await fx<Record<string, unknown>>('disc-plain')
@@ -111,14 +126,95 @@ async function llmSettings(): Promise<LlmSettings> {
 
 async function mockJob(id: string) {
   const done = await fx<JobState>('job')
-  const j = jobs.get(id) ?? { t0: Date.now(), cancelled: false }
-  jobs.set(id, j)
+  // A job from before a reload has ended.
+  const j = jobs.get(id) ?? { t0: 0, cancelled: false }
   const secs = (Date.now() - j.t0) / 1000
   const step = Math.min(done.step?.total ?? 3, Math.floor((secs / JOB_SECONDS) * (done.step?.total ?? 3)))
   const total = done.step?.total ?? 3
   if (j.cancelled) return { ...done, id, status: 'cancelled', cancel_requested: true, finished_at: new Date().toISOString(), result: null, step: { label: done.step?.label ?? 'tagging', done: step, total } }
   if (secs >= JOB_SECONDS) return { ...done, id }
   return { ...done, id, status: 'running', finished_at: null, result: null, progress: [`${step}/${total} units tagged`], step: { label: done.step?.label ?? 'tagging', done: step, total } }
+}
+
+// --- a sample tagging project (one at a time; a reload starts it from the fixture again) ---------
+let project: { filename: string; rows: TagRow[]; firstJob: string; rebuild: string; saved: boolean } | null = null
+
+async function sampleProject(filename = 'sample-curriculum.xlsx') {
+  const f = await fx<{ rows: TagRow[] }>('tag-rows')
+  return { filename, rows: structuredClone(f.rows), firstJob: '', rebuild: '', saved: false }
+}
+
+const LOSSES = ['Charts are not copied exactly into the tagged file']
+
+async function decide(sent: TagDecision[]): Promise<TagDecisionResult> {
+  const p = (project ??= await sampleProject())
+  const warnings: string[] = []
+  const unapplied: TagDecisionResult['unapplied'] = []
+  const touched = new Set<TagRow>()
+  let applied = 0
+  for (const d of sent) {
+    const row = p.rows.find((r) => r.unit_key === d.unit_key)
+    const cell = row?.taxonomies[d.suite]
+    if (!row || !cell || cell.base_fp !== d.base_fp) {
+      warnings.push(`row ${row?.row_id ?? d.unit_key}/${d.suite} changed since the table was loaded; decision ignored (reload and decide again)`)
+      unapplied.push({ unit_key: d.unit_key, suite: d.suite })
+      continue
+    }
+    const alt = cell.alternatives.find((a) => a.index === d.alt_index)
+    const known = d.action === 'use_my_tag' ? (await knownNodes()).find((n) => n.id === d.hint) : undefined
+    const gap = d.action === 'mark_gap' || (d.action === 'approve' && !cell.tags.length)
+    const tags = gap ? [] : alt ? [{ id: alt.id, label: alt.label }] : d.action === 'use_my_tag' ? [{ id: d.hint!, label: known?.pref_label ?? d.hint! }] : cell.tags
+    row.taxonomies[d.suite] = {
+      ...cell, tags, covers: {}, missing_skill: null, changed_by_you: true, base_fp: `${cell.base_fp}+`,
+      verdict: gap ? 'human_gap' : 'human_accepted',
+      status: gap ? 'Gap (you)' : d.action === 'approve' ? 'Accepted by you' : 'Changed by you',
+    }
+    touched.add(row)
+    applied++
+  }
+  if (applied) {
+    p.saved = true
+    p.rebuild = newJob()
+  }
+  return { applied, warnings, unapplied, rows: structuredClone([...touched]), job: applied ? { id: p.rebuild, status: 'running', capability: 'tag' } : null }
+}
+
+async function tagRoutes(method: string, url: string, body: unknown): Promise<unknown> {
+  const [path, query] = url.split('?')
+  const q = new URLSearchParams(query)
+  const [, , , , id, leaf, kind] = path.split('/')
+  if (!id) {
+    const filename = q.get('filename') ?? ''
+    const ext = /\.(xlsx|csv|json)$/i.exec(filename)?.[1].toLowerCase() as TagUpload['kind'] | undefined
+    if (!ext) throw new ApiError(415, 'Upload an .xlsx, .csv or .json file.')
+    project = await sampleProject(filename)
+    const out: TagUpload = {
+      id: 'mocktag00001', filename, kind: ext, sheets: ext === 'xlsx' ? ['Outcomes'] : [], columns: ['ID', 'Module', 'Description', 'Hours'],
+      rows: project.rows.length, losses: ext === 'xlsx' ? LOSSES : [], warnings: [], path: 'shared/mocktag00001',
+    }
+    return out
+  }
+  const p = (project ??= await sampleProject())
+  if (method === 'POST' && leaf === 'decisions') return decide((body as { decisions: TagDecision[] }).decisions)
+  if (leaf === 'rows') {
+    const offset = Number(q.get('offset') ?? 0)
+    const limit = Number(q.get('limit') ?? 100)
+    const waiting = !!p.firstJob && jobRunning(p.firstJob)
+    const rows = p.rows.slice(offset, offset + limit).map((r) => (waiting ? { ...r, taxonomies: {} } : r))
+    return structuredClone({ id, filename: p.filename, suites: waiting ? [] : ['esco', 'onet'], total: p.rows.length, offset, limit, rows })
+  }
+  const stem = p.filename.replace(/\.[^.]*$/, '')
+  const ext = p.filename.split('.').pop()!
+  const names: [TagFileKind, string][] = [['original', p.filename], ['tagged', `${stem}-tagged.${ext}`], ['review', `${stem}-review.xlsx`], ['gaps', `${stem}-gaps.csv`]]
+  if (kind) return new Blob([`Sample data: the ${kind} file of ${p.filename}\n`])
+  const stale = p.saved && !!p.rebuild && jobRunning(p.rebuild)
+  const out: TagFiles = {
+    files: names
+      .filter(([k]) => !(k === 'tagged' && ext === 'json') && (k === 'original' || !(p.firstJob && jobRunning(p.firstJob))))
+      .map(([k, filename]) => ({ kind: k, filename, size: 5416, time: new Date().toISOString(), stale: k !== 'original' && stale, notes: k === 'tagged' && ext === 'xlsx' ? LOSSES : [] })),
+    job_input: { path: `shared/${id}`, no_llm: true, suites: ['esco', 'onet'] },
+  }
+  return out
 }
 
 // --- sample profiles (opt-in: localStorage ta.mockProfiles = "1"), so the profile screens demo
@@ -192,6 +288,7 @@ function profileRoutes(method: string, path: string, body: unknown): unknown {
 
 export async function mockResponse(method: string, path: string, body?: unknown): Promise<unknown> {
   const key = `${method} ${path}`
+  if (path.startsWith('/v1/tag/projects')) return tagRoutes(method, path, body)
   if (path === '/v1/profiles' || path.startsWith('/v1/profiles/') || path === '/v1/me' || path.startsWith('/v1/me/') || (method === 'GET' && path === '/v1/sessions')) {
     return profileRoutes(method, path, body)
   }
@@ -279,8 +376,10 @@ export async function mockResponse(method: string, path: string, body?: unknown)
   }
   if (key === 'POST /v1/sessions') return { session_id: MOCK_SESSION }
   if (key === 'POST /v1/jobs') {
-    jobs.set('mock-job-1', { t0: Date.now(), cancelled: false })
-    return mockJob('mock-job-1')
+    const id = newJob()
+    // The first run of a project hides its tags until it ends.
+    if (project && !project.firstJob) project.firstJob = id
+    return mockJob(id)
   }
   if (method === 'GET' && path.startsWith('/v1/jobs/')) return mockJob(path.split('/')[3])
   if (method === 'POST' && path.endsWith('/cancel')) {

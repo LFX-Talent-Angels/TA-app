@@ -10,5 +10,7 @@
   ],
   "llm_provider": "mock",
   "llm_model": "recorded-fixtures",
-  "llm_error": null
+  "llm_error": null,
+  "jobs_enabled": true,
+  "jobs_allow_model": false
 }

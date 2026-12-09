@@ -1,22 +1,27 @@
-import { useMemo, useState } from 'react'
-import { ArrowRight, Download, Loader2 } from 'lucide-react'
+import { useMemo, useRef, useState, type RefObject } from 'react'
+import { ArrowRight, Loader2 } from 'lucide-react'
 import { api } from '@/api/client'
 import type { DiscoverRequest, DiscoverResponse } from '@/api/types'
+import { ExportMenu } from '@/components/export-menu'
+import type { Graph3DHandle } from '@/components/graph-3d'
 import { CanvasScope, NodeLink } from '@/components/node-link'
 import { DisambiguationPicker } from '@/components/disambiguation-picker'
-import { GraphStage } from '@/components/graph-stage'
-import { NodePanel } from '@/components/node-panel'
+import { WalkForm } from '@/components/scope-control'
+import { Stage3D } from '@/components/stage-3d'
 import { TabList } from '@/components/tab-list'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useWorkspace } from '@/components/workspace'
 import type { Artifact } from '@/lib/artifacts'
 import { artifacts } from '@/lib/artifacts'
+import { graphPng, marketCsv, saveFile, toJson } from '@/lib/export'
 import { fromDiscover } from '@/lib/graph'
-import { buildPicks, download, summaryDelta, toCsv } from '@/lib/market'
+import { buildPicks, summaryDelta } from '@/lib/market'
 import { statusLabel, suiteLabel } from '@/lib/suites'
 
 type Pick = { item: string; id: string }
+type Params = { depth?: number; breadth?: number; suites?: string[] | null }
 
 function Summary({ d }: { d: DiscoverResponse }) {
   const s = d.summary
@@ -212,64 +217,60 @@ function RoutesTab({ d }: { d: DiscoverResponse }) {
   )
 }
 
-function GraphTab({ d, k }: { d: DiscoverResponse; k: string }) {
-  const { requestComposer } = useWorkspace()
+function GraphTab({ d, memo, busy, onScope, graphRef }: { d: DiscoverResponse; memo: string; busy: boolean; onScope: (depth: number, breadth: number) => void; graphRef: RefObject<Graph3DHandle | null> }) {
   const [full, setFull] = useState(false)
   const [sel, setSel] = useState<string | null>(null)
+  const [scopeOpen, setScopeOpen] = useState(false)
   const graph = useMemo(() => fromDiscover(d, full), [d, full])
-  const node = graph.nodes.find((n) => n.id === sel) ?? null
-  return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground" data-testid="graph-counts">{graph.nodes.length} nodes, {graph.edges.length} links{full ? '' : `. Showing your items and the connectors; the full result has ${d.nodes.length} nodes.`}</p>
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" className="size-4 accent-primary" checked={full} onChange={(e) => { setFull(e.target.checked); setSel(null) }} /> Show full graph
-        </label>
-      </div>
-      {full && graph.nodes.length > 150 && <p role="note" className="text-[13px] text-muted-foreground">This is a large graph. Labels appear as you zoom in.</p>}
-      <p className="text-[13px] text-muted-foreground">Thick outlines are your own items.</p>
-      <GraphStage
-        key={`${k}-${full}`}
-        nodes={graph.nodes}
-        edges={graph.edges}
-        layout="concentric"
-        selectedId={sel}
-        onSelect={setSel}
-        label={`Graph of your list: ${graph.nodes.length} nodes and ${graph.edges.length} links.`}
-        panel={node && <NodePanel node={node} onClose={() => setSel(null)} onAsk={(n) => requestComposer(`tell me about ${n.label}`, false, { nodeId: n.id, label: n.label })} />}
-      />
-    </div>
+  const params = d.parameters as Params
+  const head = (
+    <>
+      <h2 className="font-serif text-[21px] font-semibold leading-tight">How your list connects</h2>
+      <p className="text-[13px] text-muted-foreground">
+        <span data-testid="graph-counts">{graph.nodes.length} nodes, {graph.edges.length} links{full ? '' : `. Showing your items and the connectors; the full result has ${d.nodes.length} nodes.`}</span>{' '}
+        <Popover open={scopeOpen} onOpenChange={setScopeOpen}>
+          <PopoverTrigger className="rounded px-1 text-foreground hover:bg-muted aria-expanded:bg-muted">Scope</PopoverTrigger>
+          <PopoverContent><WalkForm label="Re-run market list" depth={params.depth} breadth={params.breadth} note="Your picks are kept." busy={busy} onRun={(depth, breadth) => { setScopeOpen(false); onScope(depth, breadth) }} /></PopoverContent>
+        </Popover>
+      </p>
+      <label className="pointer-events-auto flex w-fit items-center gap-1.5 text-[13px] text-muted-foreground">
+        <input type="checkbox" className="size-3.5 accent-foreground" checked={full} onChange={(e) => { setFull(e.target.checked); setSel(null) }} /> Show full graph
+      </label>
+    </>
   )
+  // Shorter than a map's stage: the result views sit above it.
+  return <Stage3D key={String(full)} memo={`${memo}|${full}`} graph={graph} mode="market" selectedId={sel} onSelect={setSel} head={head} graphRef={graphRef} className="h-[max(26rem,calc(100svh-11rem))]" />
 }
 
 /**
  * A discover (market list) artifact. The run that opened the tab is `artifact.discover.output`;
- * re-running with picks calls the API directly (depth/breadth/suites come back from the response's
- * own `parameters`, so no original form state needs to survive) and records the new run with
- * `artifacts.setDiscoverRun`, keeping the previous summary as `before` for the delta banner.
+ * re-running (with new picks, or a new depth and breadth) calls the API directly (the other
+ * settings come back from the response's own `parameters`, so no original form state needs to
+ * survive) and records the new run with `artifacts.setDiscoverRun`, keeping the previous summary
+ * as `before` for the delta banner.
  */
 export function DiscoverPanel({ artifact }: { artifact: Artifact }) {
   const run = artifact.discover
-  const [tab, setTab] = useState<'links' | 'more' | 'routes' | 'graph'>('links')
+  const [tab, setTab] = useState<'graph' | 'links' | 'more' | 'routes'>('graph')
   const [chosen, setChosen] = useState<Pick[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const { requestComposer } = useWorkspace()
+  const drawing = useRef<Graph3DHandle>(null)
 
   if (!run) return <p className="text-sm text-muted-foreground">No data for this tab yet.</p>
   const d = run.output as unknown as DiscoverResponse
 
-  async function rerun() {
-    const picks = buildPicks(chosen)
-    const params = d.parameters as { depth?: number; breadth?: number; suites?: string[] | null }
-    const req: DiscoverRequest = { items: d.items.map((i) => ({ item: i.item })), picks, depth: params.depth, breadth: params.breadth, suites: params.suites ?? undefined }
+  async function rerun(picks: string[], walk: { depth?: number; breadth?: number } = {}) {
+    const params = d.parameters as Params
+    const req: DiscoverRequest = { items: d.items.map((i) => ({ item: i.item, kind: i.kind, related_to: i.related_to })), picks, depth: walk.depth ?? params.depth, breadth: walk.breadth ?? params.breadth, suites: params.suites ?? undefined }
     setBusy(true)
     setError(null)
     try {
       const next = await api.discover(req)
       artifacts.setDiscoverRun(artifact.id, { output: next as unknown as Record<string, unknown>, picks, before: d.summary as unknown as Record<string, unknown> })
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not re-run with those picks.')
+      setError(e instanceof Error ? e.message : 'Could not re-run the list.')
     } finally {
       setBusy(false)
     }
@@ -277,37 +278,42 @@ export function DiscoverPanel({ artifact }: { artifact: Artifact }) {
 
   const before = run.before as unknown as DiscoverResponse['summary'] | undefined
   const delta = before ? summaryDelta(before, d.summary) : null
-  const tabs = [['links', 'Links and connectors'], ['more', 'Clusters and gaps'], ['routes', `Routes (${d.routes.length})`], ['graph', 'Graph']] as const
-  const key = `${artifact.id}:${run.picks.join(',')}`
+  const tabs = [['graph', 'Graph'], ['links', 'Links and connectors'], ['more', 'Clusters and gaps'], ['routes', `Routes (${d.routes.length})`]] as const
+  // A re-run is a new graph: it assembles again.
+  const key = `${run.picks.join(',')}|${JSON.stringify(d.parameters)}|${d.nodes.length}`
 
   return (
     <CanvasScope>
+      <ExportMenu
+        items={() => [
+          graphPng(drawing, artifact.title, d.nodes.map((n) => n.suite)),
+          { label: 'CSV (items, links, connectors)', run: () => saveFile(artifact.title, 'csv', marketCsv(d)) },
+          { label: 'JSON', run: () => saveFile(artifact.title, 'json', toJson(d)) },
+        ]}
+      />
       <div className="space-y-6">
         {delta && (
           <p role="status" data-testid="delta" className="border-l-2 border-foreground pl-3 text-sm font-medium">
-            {delta.length ? `With your picks: ${delta.map((x) => `${x.label} ${x.before} → ${x.after}`).join(', ')}.` : 'With your picks the totals did not change.'}
+            {delta.length ? `Since the last run: ${delta.map((x) => `${x.label} ${x.before} → ${x.after}`).join(', ')}.` : 'Since the last run the totals did not change.'}
           </p>
         )}
-        <div className="space-y-3">
-          <Summary d={d} />
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" onClick={() => download('market-list.json', JSON.stringify(d, null, 2), 'application/json')}><Download aria-hidden /> Download JSON</Button>
-            <Button size="sm" variant="outline" onClick={() => download('market-list.csv', toCsv(d), 'text/csv')}><Download aria-hidden /> Download CSV</Button>
-          </div>
-          {d.input_notes.length > 0 && <p className="text-xs text-muted-foreground">{d.input_notes.join('; ')}</p>}
-        </div>
-        <ItemsTable d={d} />
-        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        <Unclear d={d} chosen={chosen} setChosen={setChosen} onRerun={() => void rerun()} applied={run.picks} busy={busy} />
         <section aria-label="Details" className="space-y-4">
           <TabList label="Result views" idPrefix="mt" value={tab} onChange={(t) => setTab(t as typeof tab)} tabs={tabs} />
-          <div role="tabpanel" id={`mt-panel-${tab}`} aria-labelledby={`mt-tab-${tab}`}>
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          {busy && <p role="status" className="text-sm text-muted-foreground">Running again{'\u2026'}</p>}
+          <div role="tabpanel" id={`mt-panel-${tab}`} aria-labelledby={`mt-tab-${tab}`} className={tab === 'graph' ? '!mt-0 pt-5' : undefined}>
             {tab === 'links' && <Details d={d} />}
             {tab === 'more' && <More d={d} />}
             {tab === 'routes' && <RoutesTab d={d} />}
-            {tab === 'graph' && <GraphTab d={d} k={key} />}
+            {tab === 'graph' && <GraphTab key={key} memo={`${artifact.id}|${key}`} d={d} busy={busy} onScope={(depth, breadth) => void rerun(run.picks, { depth, breadth })} graphRef={drawing} />}
           </div>
         </section>
+        <div className="space-y-3">
+          <Summary d={d} />
+          {d.input_notes.length > 0 && <p className="text-xs text-muted-foreground">{d.input_notes.join('; ')}</p>}
+        </div>
+        <ItemsTable d={d} />
+        <Unclear d={d} chosen={chosen} setChosen={setChosen} onRerun={() => void rerun(buildPicks(chosen))} applied={run.picks} busy={busy} />
         <p className="text-xs text-muted-foreground">{d.meaning}</p>
         <Button size="sm" variant="ghost" onClick={() => requestComposer('connect these: ')}>Start a new market list</Button>
       </div>

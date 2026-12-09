@@ -1,0 +1,158 @@
+{
+  "policy": "learn-order-v1",
+  "meaning": "ordered by learn-order-v1 over official taxonomy data; only items marked stated_prerequisite are prerequisites stated by a taxonomy",
+  "x": "esco:skill:2857540c-180b-4208-9127-e94a01871966",
+  "depth": 2,
+  "breadth": 4,
+  "max_nodes": 200,
+  "suites": {
+    "esco": {
+      "status": "ok",
+      "start": {
+        "id": "esco:skill:2857540c-180b-4208-9127-e94a01871966",
+        "label": "align software with system architectures"
+      },
+      "candidates": [],
+      "warnings": [],
+      "nodes": [
+        {
+          "id": "esco:skill:2857540c-180b-4208-9127-e94a01871966",
+          "label": "align software with system architectures",
+          "kind": "Skill",
+          "cite": "http://data.europa.eu/esco/skill/2857540c-180b-4208-9127-e94a01871966",
+          "depth": 0,
+          "reuse_level": "sector-specific"
+        },
+        {
+          "id": "esco:skill:c453cf81-6197-428e-84c6-70c773b63f27",
+          "label": "ICT architectural frameworks",
+          "kind": "Skill",
+          "cite": "http://data.europa.eu/esco/skill/c453cf81-6197-428e-84c6-70c773b63f27",
+          "depth": 1,
+          "reuse_level": "sector-specific"
+        },
+        {
+          "id": "esco:skill:6fa1c2c0-a012-4ca0-9642-e01569ba322c",
+          "label": "ICT system integration",
+          "kind": "Skill",
+          "cite": "http://data.europa.eu/esco/skill/6fa1c2c0-a012-4ca0-9642-e01569ba322c",
+          "depth": 1,
+          "reuse_level": "sector-specific"
+        },
+        {
+          "id": "esco:skill:f839b1da-78b6-4466-86f4-a5798821ea20",
+          "label": "setting up computer systems",
+          "kind": "SkillGroup",
+          "cite": "http://data.europa.eu/esco/skill/f839b1da-78b6-4466-86f4-a5798821ea20",
+          "depth": 1,
+          "reuse_level": null
+        },
+        {
+          "id": "esco:isced-f:0613",
+          "label": "software and applications development and analysis",
+          "kind": "SkillGroup",
+          "cite": "http://data.europa.eu/esco/isced-f/0613",
+          "depth": 2,
+          "reuse_level": null
+        },
+        {
+          "id": "esco:skill:31d35d3d-2bf2-49aa-9c20-92566ef80277",
+          "label": "use ICT systems",
+          "kind": "Skill",
+          "cite": "http://data.europa.eu/esco/skill/31d35d3d-2bf2-49aa-9c20-92566ef80277",
+          "depth": 2,
+          "reuse_level": "cross-sector"
+        },
+        {
+          "id": "esco:isced-f:0612",
+          "label": "database and network design and administration",
+          "kind": "SkillGroup",
+          "cite": "http://data.europa.eu/esco/isced-f/0612",
+          "depth": 2,
+          "reuse_level": null
+        }
+      ],
+      "edges": [
+        {
+          "from_id": "esco:skill:c453cf81-6197-428e-84c6-70c773b63f27",
+          "to_id": "esco:skill:2857540c-180b-4208-9127-e94a01871966",
+          "kind": "stated",
+          "reason": "esco:essential"
+        },
+        {
+          "from_id": "esco:skill:6fa1c2c0-a012-4ca0-9642-e01569ba322c",
+          "to_id": "esco:skill:2857540c-180b-4208-9127-e94a01871966",
+          "kind": "stated",
+          "reason": "esco:essential"
+        },
+        {
+          "from_id": "esco:skill:f839b1da-78b6-4466-86f4-a5798821ea20",
+          "to_id": "esco:skill:2857540c-180b-4208-9127-e94a01871966",
+          "kind": "policy",
+          "reason": "esco:broader"
+        },
+        {
+          "from_id": "esco:isced-f:0613",
+          "to_id": "esco:skill:c453cf81-6197-428e-84c6-70c773b63f27",
+          "kind": "policy",
+          "reason": "esco:broader"
+        },
+        {
+          "from_id": "esco:skill:31d35d3d-2bf2-49aa-9c20-92566ef80277",
+          "to_id": "esco:skill:6fa1c2c0-a012-4ca0-9642-e01569ba322c",
+          "kind": "policy",
+          "reason": "esco:related-earlier-reuse"
+        },
+        {
+          "from_id": "esco:isced-f:0612",
+          "to_id": "esco:skill:6fa1c2c0-a012-4ca0-9642-e01569ba322c",
+          "kind": "policy",
+          "reason": "esco:broader"
+        }
+      ],
+      "pruned": [
+        {
+          "node": "esco:skill:2857540c-180b-4208-9127-e94a01871966",
+          "considered": 3,
+          "kept": 3
+        },
+        {
+          "node": "esco:skill:c453cf81-6197-428e-84c6-70c773b63f27",
+          "considered": 1,
+          "kept": 1
+        },
+        {
+          "node": "esco:skill:6fa1c2c0-a012-4ca0-9642-e01569ba322c",
+          "considered": 2,
+          "kept": 2
+        }
+      ]
+    },
+    "onet": {
+      "status": "no_order_data",
+      "start": null,
+      "candidates": [],
+      "warnings": []
+    },
+    "sfia": {
+      "status": "not_found",
+      "start": null,
+      "candidates": [],
+      "warnings": []
+    },
+    "bls": {
+      "status": "no_order_data",
+      "start": null,
+      "candidates": [],
+      "warnings": []
+    },
+    "jobtech": {
+      "status": "no_order_data",
+      "start": null,
+      "candidates": [],
+      "warnings": []
+    }
+  },
+  "warnings": [],
+  "direction": "before"
+}

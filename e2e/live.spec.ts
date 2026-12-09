@@ -1,328 +1,240 @@
+import { mkdirSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
+import { strFromU8, unzipSync } from 'three/examples/jsm/libs/fflate.module.js'
 
-// Needs the real API: TA_LIVE=1 npx playwright test -c playwright.live.config.ts
+// The canvas UI against the real API: TA_LIVE=1 npx playwright test -c playwright.live.config.ts
+// Needs TA_JOBS_ENABLED=1 (see README). Only the "plain chat" test may call the model.
 test.skip(!process.env.TA_LIVE, 'live API only')
 
+const API = process.env.VITE_TA_API_URL ?? 'http://127.0.0.1:8000'
+const SAMPLE = process.env.TA_SAMPLE_XLSX ?? resolve(process.cwd(), '../docs/plans/samples/sample-curriculum.xlsx')
 const shots = process.env.SHOTS_DIR
+if (shots) mkdirSync(shots, { recursive: true })
+
+const ask = (page: Page) => page.getByRole('combobox', { name: /Ask a question/ })
+const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
+const canvas = (page: Page) => page.getByTestId('canvas')
+const tabs = (page: Page) => canvas(page).getByRole('tablist', { name: 'Open artifacts' }).getByRole('tab')
+
+/** Chat turns that called the model, counted from the replies. */
+let modelTurns = 0
 
 /** Collects console errors, failed requests and 4xx/5xx responses so a test can assert there are none. */
 function watch(page: Page) {
   const bad: string[] = []
-  page.on('console', (m) => { if (m.type() === 'error') bad.push(`console: ${m.text()}`) })
+  // A server without profiles answers 404 to /v1/profiles; Chrome logs it without the URL.
+  page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('404 (Not Found)')) bad.push(`console: ${m.text()}`) })
   page.on('pageerror', (e) => bad.push(`pageerror: ${e.message}`))
   page.on('requestfailed', (r) => r.failure()?.errorText !== 'net::ERR_ABORTED' && bad.push(`failed: ${r.method()} ${r.url()} ${r.failure()?.errorText}`))
-  page.on('response', (r) => { if (r.status() >= 400) bad.push(`${r.status()}: ${r.request().method()} ${r.url()}`) })
+  page.on('response', (r) => { if (r.status() >= 400 && !r.url().endsWith('/v1/profiles')) bad.push(`${r.status()}: ${r.request().method()} ${r.url()}`) })
+  page.on('response', async (r) => {
+    if (!r.url().endsWith('/v1/chat') || r.request().method() !== 'POST' || !r.ok()) return
+    const body = (await r.json().catch(() => null)) as { usage?: { gen_ai?: { calls?: number } } } | null
+    if ((body?.usage?.gen_ai?.calls ?? 0) > 0) modelTurns++
+  })
   return bad
 }
 
-test('Settings shows 5/5 reachable', async ({ page }) => {
-  const bad = watch(page)
-  await page.goto('/settings')
-  await expect(page.getByTestId('suite-health').getByRole('listitem')).toHaveCount(5)
-  await expect(page.getByTestId('suite-health')).not.toContainText('unreachable')
-  await expect(page.getByTestId('health-chip')).toContainText('5/5 taxonomies')
-  await expect(page.getByTestId('health-chip')).not.toContainText('sample data')
-  expect(bad).toEqual([])
+async function settled(page: Page) {
+  await expect(log(page).getByRole('status').filter({ hasText: /^Working/ })).toHaveCount(0, { timeout: 150_000 })
+  await expect(log(page).getByRole('alert')).toHaveCount(0)
+}
+
+async function send(page: Page, text: string) {
+  await ask(page).fill(text)
+  // The command popup takes Enter while a name is still being typed, so use the button.
+  await page.getByRole('button', { name: 'Ask', exact: true }).click()
+  await settled(page)
+}
+
+async function shot(page: Page, name: string, wait = 800) {
+  if (!shots) return
+  await page.waitForTimeout(wait)
+  await page.screenshot({ path: `${shots}/${name}.png` })
+}
+
+test.use({ viewport: { width: 1440, height: 900 } })
+test.describe.configure({ mode: 'serial' })
+
+test.afterAll(() => {
+  console.log(`model-backed chat turns: ${modelTurns}`)
+  expect(modelTurns).toBeLessThanOrEqual(15)
 })
 
-test('Chat: chef, pick a BLS candidate, follow-up in the same session, history after reload', async ({ page }) => {
-  const bad = watch(page)
-  await page.goto('/chat')
-  await page.getByLabel('Ask a question').fill('chef')
-  await page.getByRole('button', { name: 'Ask' }).click()
-  const log = page.getByRole('log', { name: 'Conversation' })
-  const picker = log.getByRole('group', { name: /Which one do you mean\? BLS/ })
-  await expect(picker).toBeVisible({ timeout: 60_000 })
-  await expect(log.getByText(/From the graph|Written by the model/).first()).toBeVisible()
-  await expect(page).toHaveURL(/session=/)
-  const session = new URL(page.url()).searchParams.get('session')
-  if (shots) {
-    await page.evaluate(() => window.scrollTo(0, 0))
-    await page.screenshot({ path: `${shots}/live-chat.png`, fullPage: true })
-  }
-
-  await picker.getByRole('button', { name: /Chefs and Head Cooks/ }).click()
-  await expect(log.getByText('Chefs and Head Cooks (BLS)')).toBeVisible()
-  await expect(log).toContainText('Chefs and Head Cooks', { timeout: 60_000 })
-  expect(new URL(page.url()).searchParams.get('session')).toBe(session)
-
-  await page.reload()
-  await expect(log.getByText('Chefs and Head Cooks').first()).toBeVisible({ timeout: 30_000 })
-  await expect(log.getByText('chef', { exact: true }).first()).toBeVisible()
-
-  await page.getByRole('button', { name: 'Erase' }).click()
-  await page.getByRole('button', { name: 'Erase conversation' }).click()
-  await expect(page.getByRole('button', { name: 'chef', exact: true })).toBeVisible()
-  await page.goto(`/chat?session=${session}`)
-  await expect(page.getByRole('alert')).toBeVisible({ timeout: 30_000 })
-  expect(bad.filter((b) => !b.startsWith('404') && !b.includes('404 (Not Found)'))).toEqual([])
-})
-
-test('Search and node card: software developer, BLS wage facts', async ({ page }) => {
+test('the API is healthy: five taxonomies, tagging on, no sample data', async ({ page, request }) => {
+  const health = (await (await request.get(`${API}/v1/health`)).json()) as { suites: { reachable: boolean }[]; jobs_enabled: boolean }
+  expect(health.suites.filter((s) => s.reachable)).toHaveLength(5)
+  expect(health.jobs_enabled).toBe(true)
   const bad = watch(page)
   await page.goto('/')
+  await expect(page.getByTestId('health-chip')).toContainText('5 taxonomies')
+  await expect(page.getByRole('button', { name: 'Attach a file' })).toBeVisible()
+  await expect(page.locator('body')).not.toContainText('Sample data')
+  expect(bad).toEqual([])
+})
+
+test('plain chat: chef with a pick, then pay and outlook', async ({ page }) => {
+  test.setTimeout(420_000)
+  const bad = watch(page)
+  await page.goto('/')
+
+  await send(page, 'chef')
+  const picker = log(page).getByRole('group', { name: /Which one do you mean\? BLS/ })
+  await expect(picker).toBeVisible()
+  await shot(page, 'chef')
+  await picker.getByRole('button', { name: /^Chefs and Head Cooks/ }).click()
+  await settled(page)
+  await expect(log(page).getByText('Chefs and Head Cooks (BLS)')).toBeVisible()
+  await expect(page).toHaveURL(/\/c\/[^/]+$/)
+
+  await send(page, 'what is the pay and outlook for software developers in BLS?')
+  await expect(log(page)).toContainText(/\$\d{3},\d{3}/)
+  await shot(page, 'pay')
+  expect(bad).toEqual([])
+})
+
+test('commands open canvas tabs: map, path, flows, market list, node card; export and reload', async ({ page }) => {
+  test.setTimeout(420_000)
+  const bad = watch(page)
+  await page.goto('/')
+
+  await send(page, '/map use object-oriented programming')
+  await expect(tabs(page).filter({ hasText: /^Map: use object-oriented programming$/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(canvas(page).getByTestId('graph-counts')).toContainText(/\d+ nodes, \d+ links/)
+  await expect(canvas(page).locator('canvas').first()).toBeVisible()
+  await canvas(page).getByRole('button', { name: 'Nodes', exact: true }).click()
+  await canvas(page).getByRole('listbox', { name: 'Nodes' }).getByRole('option').nth(1).click()
+  const details = canvas(page).getByRole('complementary', { name: 'Selected node' })
+  await expect(details.getByRole('heading').first()).toBeVisible()
+  await expect(details).toContainText('in ESCO')
+  await shot(page, 'map', 2500)
+
+  await canvas(page).getByRole('button', { name: 'Export' }).click()
+  const [csv] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: /^CSV/ }).click()])
+  expect(csv.suggestedFilename()).toBe('map-use-object-oriented-programming.csv')
+  expect((await readFile(await csv.path(), 'utf8')).trim().split('\r\n').length).toBeGreaterThan(1)
+
+  // The API returns a drawable result for this phrasing (roadmap); "path from X to Y" is text only.
+  await send(page, 'what is the learning order from web developer to software developer?')
+  await expect(tabs(page).filter({ hasText: /^Path: web developer to software developer$/ })).toHaveAttribute('aria-selected', 'true')
+  const order = canvas(page).getByRole('group', { name: 'Learning order from web developer to software developer' })
+  await expect(order.getByRole('group', { name: /^Step 1/ }).getByRole('button').first()).toBeVisible()
+  await shot(page, 'path')
+
+  await send(page, '/successors marketing principles')
+  await expect(tabs(page).filter({ hasText: /^What comes next: marketing principles$/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(canvas(page).getByTestId('flow-column').first()).toBeVisible()
+  await shot(page, 'next')
+
+  await send(page, 'what comes before use object-oriented programming')
+  await expect(tabs(page).filter({ hasText: /^What comes before: use object-oriented programming$/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(canvas(page).getByTestId('flow-column').first()).toBeVisible()
+  await shot(page, 'before')
+
+  // "depth 3" and "breadth 6" are options of the walk, never items of the list.
+  await send(page, 'connect these: SQL, Python, statistics, depth 3, breadth 6')
+  await expect(tabs(page).filter({ hasText: /^Market list: 3 items$/ })).toHaveAttribute('aria-selected', 'true', { timeout: 60_000 })
+  const items = canvas(page).getByRole('table', { name: 'How each item on your list was matched' }).getByRole('rowheader')
+  expect((await items.allTextContents()).sort()).toEqual(['Python', 'SQL', 'statistics'])
+  await canvas(page).getByRole('button', { name: 'Scope' }).click()
+  const form = page.getByRole('form', { name: 'Re-run market list' })
+  await expect(form.getByLabel('Depth')).toHaveValue('3')
+  await expect(form.getByLabel('Breadth')).toHaveValue('6')
+  await shot(page, 'market', 2500)
+  await page.keyboard.press('Escape')
+
   await page.keyboard.press('Control+k')
-  await page.getByRole('combobox', { name: 'Search or jump to' }).fill('software developer')
+  await page.getByRole('combobox', { name: 'Search taxonomies' }).fill('software developer')
   await page.keyboard.press('Enter')
-  const dialog = page.getByRole('dialog')
-  await expect(dialog.getByText(/BLS/).first()).toBeVisible({ timeout: 60_000 })
-  await dialog.locator('[cmdk-group]').filter({ hasText: /^BLS/ }).getByRole('option', { name: /Software Developers/ }).click()
-  await expect(page).toHaveURL(/\/node\/bls%3Aoccupation%3A15-1252$/)
-  await expect(page.getByRole('heading', { level: 1, name: 'Software Developers' })).toBeVisible({ timeout: 60_000 })
-  await expect(page.getByText('Median annual wage')).toBeVisible()
-  await expect(page.getByText(/\(BLS, May 20\d\d\)/).first()).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Direct links' }).getByRole('link').first()).toBeVisible()
-  await expect(page.getByText('Only the basic record')).toHaveCount(0)
+  const search = page.getByRole('dialog', { name: 'Search taxonomies' })
+  await search.locator('[cmdk-group]').filter({ hasText: /^BLS/ }).getByRole('option', { name: /Software Developers/ }).click({ timeout: 90_000 })
+  await expect(canvas(page).getByRole('heading', { name: 'Software Developers' })).toBeVisible({ timeout: 60_000 })
+  await expect(canvas(page).getByText('Median annual wage')).toBeVisible()
+  await shot(page, 'node')
+
+  const open = await tabs(page).allTextContents()
+  expect(open).toHaveLength(6)
+  await page.reload()
+  await expect(tabs(page)).toHaveCount(6, { timeout: 60_000 })
+  expect((await tabs(page).allTextContents()).sort()).toEqual(open.sort())
+  await expect(log(page)).toContainText('connect these: SQL, Python, statistics')
   expect(bad).toEqual([])
 })
 
-test('Map: start id, 21 nodes, expand one', async ({ page }) => {
-  const bad = watch(page)
-  await page.goto('/map?start=esco%3Askill%3A5b9cde20-f1b9-4adc-bfb3-dbf70b14138d&depth=2&breadth=4')
-  await expect(page.getByTestId('graph-counts')).toContainText('21 nodes', { timeout: 60_000 })
-  await expect(page.locator('canvas').first()).toBeVisible()
-  await page.getByText(/List view/).click()
-  await page.getByRole('region', { name: 'Nodes' }).getByRole('button').last().click()
-  await page.getByRole('button', { name: 'Expand' }).click()
-  await expect(page.getByTestId('graph-counts')).not.toContainText(/^21 nodes/, { timeout: 60_000 })
-  await page.waitForTimeout(600)
-  if (shots) await page.screenshot({ path: `${shots}/live-map.png`, fullPage: true })
-  expect(bad).toEqual([])
-})
-
-test('Map route: web developer to software developer', async ({ page }) => {
-  const bad = watch(page)
-  await page.goto('/map?route_from=web%20developer&route_to=software%20developer&suites=esco')
-  await expect(page.getByTestId('graph-counts')).toContainText('route is highlighted', { timeout: 60_000 })
-  await page.getByText(/List view/).click()
-  await expect(page.getByRole('region', { name: 'Nodes' }).getByRole('button', { name: /^1\. / })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Nodes' }).getByRole('button', { name: /^3\. / })).toBeVisible()
-  expect(bad).toEqual([])
-})
-
-test('Next: marketing principles in ESCO', async ({ page }) => {
-  const bad = watch(page)
-  await page.goto('/next?skill=marketing%20principles&suites=esco')
-  await expect(page.getByRole('region', { name: 'Legend' })).toBeVisible({ timeout: 60_000 })
-  await expect(page.getByRole('region', { name: 'Taxonomy status' })).toContainText('ESCO: Found')
-  await expect(page.locator('canvas').first()).toBeVisible()
-  expect(bad).toEqual([])
-})
-
-test('Path: web developer to software developer, then data analyst to data scientist', async ({ page }) => {
-  const bad = watch(page)
-  await page.goto('/path?from=web%20developer&to=software%20developer&suites=esco')
-  await expect(page.getByRole('region', { name: 'Skill gap' })).toBeVisible({ timeout: 90_000 })
-  await expect(page.getByRole('region', { name: 'Routes' }).getByRole('listitem').first()).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Learning order' })).toContainText('Step 1', { timeout: 60_000 })
-  await page.waitForTimeout(300)
-  if (shots) await page.screenshot({ path: `${shots}/live-path.png`, fullPage: true })
-
-  // "Show on map" must open a real route (route mode reads names, not ids).
-  await page.getByRole('link', { name: 'Show on map' }).click()
-  await expect(page.getByTestId('graph-counts')).toContainText('route is highlighted', { timeout: 60_000 })
-
-  // An ambiguous side goes to the picker, and picking re-runs the path.
-  await page.goto('/path?from=chef&to=software%20developer&suites=esco,bls')
-  const picker = page.getByRole('group', { name: /Which one do you mean\? BLS/ })
-  await expect(picker).toBeVisible({ timeout: 90_000 })
-  await picker.getByRole('button', { name: /Chefs and Head Cooks/ }).click()
-  await expect(page).toHaveURL(/suites=bls/)
-  await expect(page.getByRole('tabpanel')).not.toContainText('Which one do you mean', { timeout: 90_000 })
-
-  await page.goto('/path?from=data%20analyst&to=data%20scientist')
-  await expect(page.getByRole('tablist', { name: 'Taxonomy' })).toBeVisible({ timeout: 90_000 })
-  await expect(page.getByRole('tabpanel')).toBeVisible()
-  expect(bad).toEqual([])
-})
-
-test('Market list: example, four picks, links 3 to 4 and connectors 10 to 17', async ({ page }) => {
-  const bad = watch(page)
-  await page.goto('/market?example=1')
-  await page.getByRole('button', { name: 'Map my list' }).click()
-  await expect(page.getByLabel('Summary')).toContainText('Connectors', { timeout: 120_000 })
-  await expect(page.getByLabel('Summary')).toContainText('10')
-
-  const unclear = page.getByRole('region', { name: 'Unclear items' })
-  const pick = async (item: string, group: RegExp, label: RegExp) => {
-    await unclear.locator('summary').filter({ hasText: new RegExp(`^${item}\\s`) }).click()
-    await unclear.getByRole('group', { name: group }).getByRole('button', { name: label }).first().click()
-  }
-  await pick('data analyst', /SFIA for data analyst/, /Data analytics/)
-  await pick('database administrator', /O\*NET for database administrator/, /Database Administrators/)
-  await pick('web developer', /O\*NET for web developer/, /Web Developers/)
-  await pick('SQL', /JobTech for SQL/, /SQL, frågespråk/)
-  await expect(page.getByRole('button', { name: /Re-run with 4 picks/ })).toBeVisible()
-
-  const sent = page.waitForRequest((r) => r.url().includes('/discover') && (r.postData() ?? '').includes('picks":["'))
-  await page.getByRole('button', { name: /Re-run with 4 picks/ }).click()
-  const picks = (JSON.parse((await sent).postData() ?? '{}') as { picks: string[] }).picks.sort()
-  expect(picks).toEqual([
-    'SQL=jobtech:skill:Xnmr_kYS_YKY', 'data analyst=sfia:skill:DAAN',
-    'database administrator=onet:occupation:15-1242.00', 'web developer=onet:occupation:15-1254.00',
-  ].sort())
-  await expect(page.getByTestId('delta')).toContainText('links 3 → 4', { timeout: 120_000 })
-  await expect(page.getByTestId('delta')).toContainText('connectors 10 → 17')
-  await page.evaluate(() => window.scrollTo(0, 0))
-  if (shots) await page.screenshot({ path: `${shots}/live-market.png`, fullPage: true })
-  expect(bad).toEqual([])
-})
-
-test('Tagging: uca-curriculum, rows 15-17, runs to done with a summary', async ({ page }) => {
-  const bad = watch(page)
-  await page.goto('/tagging')
-  await page.getByLabel('Project folder').fill('uca-curriculum')
-  await page.getByLabel('Rows (optional)').fill('15-17')
-  await page.getByRole('button', { name: 'Start tagging' }).click()
-  await expect(page.getByTestId('job-status')).toBeVisible({ timeout: 30_000 })
-  await expect(page).toHaveURL(/job=/)
-  await expect(page.getByTestId('job-status')).toHaveText('done', { timeout: 90_000 })
-  const result = page.getByRole('region', { name: 'Result' })
-  await expect(result).toContainText('Summary for uca-curriculum')
-  await expect(result.getByRole('table')).toBeVisible()
-  await expect(result).not.toContainText('/private')
-  await page.waitForTimeout(800)
-  if (shots) await page.screenshot({ path: `${shots}/live-tagging.png`, fullPage: true })
-  expect(bad).toEqual([])
-})
-
-test('Chat matches the terminal: compare, successors, pay, a numbered pick, /map and /help', async ({ page }) => {
+test('tag the sample curriculum: decide, save, and open the tagged copy', async ({ page }) => {
   test.setTimeout(300_000)
   const bad = watch(page)
-  await page.goto('/chat')
-  const ask = page.getByRole('combobox', { name: /Ask a question/ })
-  const log = page.getByRole('log', { name: 'Conversation' })
-  const say = async (text: string) => {
-    await ask.fill(text)
-    await ask.press('Enter')
-  }
-
-  await say('compare web developer and software developer in ESCO')
-  await expect(log).toContainText('shared skills', { timeout: 120_000 })
-  await expect(log).not.toContainText('clarify')
-  await page.evaluate(() => window.scrollTo(0, 0))
-  if (shots) await page.screenshot({ path: `${shots}/chat-compare.png` })
-
-  await say('show me what comes after marketing principles')
-  await expect(log.getByTestId('chat-output').getByRole('link', { name: 'Open in What comes next' })).toBeVisible({ timeout: 120_000 })
-  await expect(log.getByTestId('chat-output').locator('canvas').first()).toBeVisible()
-
-  await say('what is the pay and outlook for software developers in BLS?')
-  await expect(log).toContainText('$135,980', { timeout: 120_000 })
-
-  await say('path from nurse to midwife in ESCO')
-  await expect(log).toContainText('Pick the one you mean', { timeout: 120_000 })
-  await expect(log.getByText('Pick by typing its number')).toBeVisible()
-  await say('4')
-  await expect(log).toContainText('Bound nurse responsible for general care', { timeout: 60_000 })
-
-  await say('/map use object-oriented programming --depth 2 --breadth 4')
-  await expect(log).toContainText('21 nodes, 50 links', { timeout: 120_000 })
-  await expect(log.getByTestId('chat-output').getByRole('link', { name: 'Open in Map' })).toBeVisible()
-
-  await say('/help')
-  await expect(log.getByText('Commands', { exact: true })).toBeVisible()
-
-  await ask.fill('/su')
-  await expect(page.getByRole('listbox', { name: 'Commands' }).getByRole('option', { name: /\/successors/ })).toBeVisible()
-  if (shots) await page.screenshot({ path: `${shots}/chat-slash.png` })
-  expect(bad).toEqual([])
-})
-
-test('Settings: model section shows the server model, a key that is set, and a Test works', async ({ page }) => {
-  const bad = watch(page)
-  await page.goto('/settings')
-  await expect(page.getByLabel('Provider')).toBeVisible({ timeout: 30_000 })
-  await expect(page.getByTestId('key-status')).toContainText('A key is set')
-  await expect(page.getByLabel('API key')).toHaveValue('')
-  await expect(page.locator('body')).not.toContainText(/sk-[A-Za-z0-9]{10,}/)
-  await page.getByRole('button', { name: 'Test' }).click()
-  await expect(page.getByRole('status').filter({ hasText: /Works|Did not work/ })).toBeVisible({ timeout: 60_000 })
-  await expect(page.getByRole('status').filter({ hasText: 'Works' })).toBeVisible()
-  if (shots) await page.screenshot({ path: `${shots}/settings-model.png`, fullPage: true })
-  expect(bad).toEqual([])
-})
-
-test('Chat: a reloaded conversation redraws its inline graph, and Stop cancels a turn', async ({ page }) => {
-  test.setTimeout(180_000)
-  const bad = watch(page)
-  await page.goto('/chat')
-  const ask = page.getByRole('combobox', { name: /Ask a question/ })
-  const log = page.getByRole('log', { name: 'Conversation' })
-  await ask.fill('/map use object-oriented programming --depth 2 --breadth 4')
-  await ask.press('Enter')
-  await expect(log.getByTestId('chat-output').locator('canvas').first()).toBeVisible({ timeout: 120_000 })
-  await page.reload()
-  await expect(log.getByTestId('chat-output').locator('canvas').first()).toBeVisible({ timeout: 30_000 })
-  await expect(log.getByText('/map use object-oriented programming')).toBeVisible()
-
-  await ask.fill('what is the pay and outlook for software developers in BLS?')
-  await ask.press('Enter')
-  await page.waitForTimeout(600)
-  await page.getByRole('button', { name: 'Stop' }).click()
-  await expect(log.getByText('Stopped. Nothing was written.')).toBeVisible({ timeout: 60_000 })
-  await expect(page.getByRole('button', { name: 'Ask' })).toBeVisible()
-  expect(bad).toEqual([])
-})
-
-test('Profiles: two people, separate memory and conversations', async ({ page }) => {
-  test.skip(!process.env.TA_LIVE_PROFILES, 'needs the API in TA_AUTH_MODE=local')
-  test.setTimeout(240_000)
-  const bad = watch(page)
-  const tag = String(Date.now()).slice(-6)
-  const ana = `Ana${tag}`
-  const bo = `Bo${tag}`
-  // Start without a remembered profile, once (an init script runs on every page load).
-  await page.addInitScript(() => {
-    try {
-      if (!sessionStorage.getItem('cleared')) {
-        localStorage.removeItem('ta.profile.v1')
-        sessionStorage.setItem('cleared', '1')
-      }
-    } catch { /* ignore */ }
-  })
-
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: /Who.s using Talent Angels/ })).toBeVisible({ timeout: 30_000 })
-  if (shots) await page.screenshot({ path: `${shots}/profiles.png` })
-  const add = async (name: string) => {
-    await page.getByRole('button', { name: 'Add profile' }).click()
-    await page.getByLabel('Name for the new profile').fill(name)
-    await page.getByRole('button', { name: 'Add', exact: true }).click()
-    await expect(page.getByRole('button', { name: new RegExp(`Profile menu, signed in as ${name}`) })).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole('button', { name: 'Attach a file' })).toBeVisible()
+  await page.getByTestId('attach-input').setInputFiles(SAMPLE)
+  await expect(tabs(page).filter({ hasText: /^Tagging: sample-curriculum\.xlsx$/ })).toHaveAttribute('aria-selected', 'true', { timeout: 60_000 })
+  await expect(canvas(page).getByTestId('tag-meta')).toContainText('8 rows tagged against', { timeout: 150_000 })
+  await shot(page, 'tag-table')
+
+  const cells = canvas(page).locator('[data-cell]')
+  const editor = page.getByRole('dialog')
+  const bar = canvas(page).getByTestId('unsaved-bar')
+
+  await cells.nth(0).click()
+  await editor.getByRole('button', { name: /^Accept / }).click()
+  await expect(bar).toContainText('1 unsaved decision')
+  await expect(cells.nth(0)).toBeFocused()
+
+  const withAlt = canvas(page).getByRole('button', { name: /alternatives?\. Change$/ }).and(canvas(page).locator('[data-r]:not([data-r="0"])')).first()
+  const alternatives = await withAlt.count()
+  if (alternatives) {
+    await withAlt.click()
+    await editor.getByRole('button', { name: /alternative 2$/ }).click()
+    await expect(bar).toContainText('2 unsaved decisions')
   }
 
-  // Ana says what she does, and picks the match.
-  await add(ana)
-  await page.goto('/chat')
-  const ask = page.getByRole('combobox', { name: /Ask a question/ })
-  const log = page.getByRole('log', { name: 'Conversation' })
-  await ask.fill("I'm a data analyst")
-  await ask.press('Enter')
-  await expect(log.getByText(/Pick|pick|which/i).first()).toBeVisible({ timeout: 120_000 })
-  await ask.fill('1')
-  await ask.press('Enter')
-  await expect(log.getByText('1', { exact: true }).first()).toBeVisible()
-  await page.waitForTimeout(3000)
-  await page.getByRole('button', { name: new RegExp(`Profile menu, signed in as ${ana}`) }).click()
-  await page.getByRole('menuitem', { name: 'Your memory' }).click()
-  await expect(page.getByRole('heading', { name: 'What you have told it' })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Facts' })).toContainText(/data analyst/i, { timeout: 30_000 })
-  await expect(page.getByRole('region', { name: 'Conversations' }).getByRole('link').first()).toContainText("I'm a data analyst")
-  if (shots) await page.screenshot({ path: `${shots}/memory.png`, fullPage: true })
-  await page.goto('/chat')
-  await expect(page.getByRole('navigation', { name: 'Your conversations' }).getByRole('button', { name: /^I'm a data analyst/ })).toBeVisible({ timeout: 30_000 })
-  if (shots) await page.screenshot({ path: `${shots}/chat-sidebar.png` })
+  // A gap on the last row, by keyboard.
+  await cells.last().focus()
+  await page.keyboard.press('g')
+  const staged = alternatives ? 3 : 2
+  await expect(bar).toContainText(`${staged} unsaved decisions`)
 
-  // Bo sees none of it.
-  await page.getByRole('button', { name: new RegExp(`Profile menu, signed in as ${ana}`) }).click()
-  await page.getByRole('menuitem', { name: 'Switch profile' }).click()
-  await add(bo)
-  await page.goto('/memory')
-  await expect(page.getByRole('region', { name: 'Facts' })).toContainText('Nothing yet', { timeout: 30_000 })
-  await expect(page.getByRole('region', { name: 'Facts' })).not.toContainText('Current job')
-  await expect(page.getByRole('region', { name: 'Conversations' })).toContainText('None yet')
-  await page.goto('/chat')
-  await expect(page.getByRole('navigation', { name: 'Your conversations' })).toContainText('Your conversations will show up here', { timeout: 30_000 })
-  expect(bad.filter((b) => !b.includes('404 (Not Found)') && !b.startsWith('404'))).toEqual([])
+  // "Use my tag" searches this taxonomy on the real graph: the third row, not yet touched.
+  await canvas(page).locator('[data-cell][data-r="2"]').first().click()
+  await editor.getByRole('textbox', { name: /^Use my tag/ }).fill('SQL')
+  await editor.getByRole('textbox', { name: /^Use my tag/ }).press('Enter')
+  await editor.locator('form').getByRole('button').nth(1).click({ timeout: 60_000 })
+  await expect(bar).toContainText(`${staged + 1} unsaved decisions`)
+  await shot(page, 'tag-staged')
+
+  await bar.getByRole('button', { name: 'Save decisions' }).click()
+  await expect(canvas(page).getByRole('status', { name: 'Last save' })).toContainText(`Saved ${staged + 1} decisions.`, { timeout: 60_000 })
+  await expect(bar).toHaveCount(0)
+
+  const menu = page.getByRole('menu')
+  await canvas(page).getByRole('button', { name: 'Export' }).click()
+  for (const name of [/^Your file, unchanged/, /^Your file \+ tag columns/, /^Review workbook/, /^Gaps \(CSV\)/]) {
+    await expect(menu.getByRole('menuitem', { name })).toBeEnabled({ timeout: 90_000 })
+    await expect(menu.getByRole('menuitem', { name })).not.toContainText('Updating…')
+  }
+  await expect(menu.getByRole('menuitem', { name: /^Your file \+ tag columns/ })).not.toContainText('Older than your saved decisions')
+  await shot(page, 'tag-downloads')
+
+  const [download] = await Promise.all([page.waitForEvent('download'), menu.getByRole('menuitem', { name: /^Your file \+ tag columns/ }).click()])
+  expect(download.suggestedFilename()).toBe('sample-curriculum-tagged.xlsx')
+  const bytes = await readFile(await download.path())
+  if (shots) await download.saveAs(`${shots}/sample-curriculum-tagged.xlsx`)
+  const parts = unzipSync(new Uint8Array(bytes))
+  expect(Object.keys(parts)).toContain('xl/workbook.xml')
+  const xml = Object.entries(parts).filter(([name]) => name.endsWith('.xml')).map(([, data]) => strFromU8(data)).join('')
+  expect(xml).toContain('ESCO Tag')
+  expect(xml).toContain('Write SQL queries to filter, join and aggregate tables')
+  expect(xml).toContain('Changed by you')
+  expect(xml).toContain('Gap (you)')
+
+  // The tab keeps only the project id: the rows come back from the server, edits included.
+  await page.reload()
+  await expect(canvas(page).getByTestId('tag-meta')).toContainText('8 rows tagged against', { timeout: 60_000 })
+  await expect(canvas(page).getByRole('group', { name: 'Show rows' }).getByRole('button', { name: /^Changed by you/ })).not.toContainText(/^Changed by you0$/)
+  await shot(page, 'tag-after-reload')
+  await page.evaluate(() => document.documentElement.classList.add('dark'))
+  await shot(page, 'tag-after-reload-dark')
+  expect(bad).toEqual([])
 })

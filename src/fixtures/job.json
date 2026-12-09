@@ -1,5 +1,5 @@
 {
-  "_synthetic": "hand-written finished tag job (result shape follows tagging/models.py RunSummary); mock mode replays it as a ~5 s run",
+  "_synthetic": "hand-written finished tag job (result shape follows tagging/models.py RunSummary); mock mode replays it as a ~2 s run",
   "id": "mock-job-1",
   "capability": "tag",
   "status": "done",
@@ -9,7 +9,7 @@
   "finished_at": "2026-12-02T01:00:05Z",
   "cancel_requested": false,
   "progress": ["3/3 units tagged"],
-  "step": { "label": "tagging", "done": 3, "total": 3 },
+  "step": { "label": "searching taxonomies", "done": 3, "total": 3 },
   "result": {
     "status": "ok",
     "call": null,

@@ -3,7 +3,7 @@ import plain from '../fixtures/disc-plain.json'
 import picked from '../fixtures/disc-picked.json'
 import type { DiscoverResponse } from '@/api/types'
 import { shouldPoll } from './jobs'
-import { buildPicks, parseItems, summaryDelta, toCsv } from './market'
+import { buildPicks, parseItems, summaryDelta } from './market'
 
 describe('parseItems', () => {
   it('splits lines, trims, drops blanks and repeats', () => {
@@ -33,18 +33,6 @@ describe('summaryDelta', () => {
     expect(d).toContainEqual({ label: 'links', before: 3, after: 4 })
     expect(d).toContainEqual({ label: 'connectors', before: 10, after: 17 })
     expect(d.find((x) => x.label === 'clusters')).toBeUndefined()
-  })
-})
-
-describe('toCsv', () => {
-  it('writes three tables and quotes awkward cells', () => {
-    const d = plain as unknown as DiscoverResponse
-    const csv = toCsv(d)
-    const parts = csv.trim().split('\n\n')
-    expect(parts).toHaveLength(3)
-    expect(parts[0].split('\n')).toHaveLength(1 + d.items.length)
-    expect(parts[1].split('\n')[0]).toBe('link_a,link_b,relation,strength,suite')
-    expect(toCsv({ ...d, items: [{ ...d.items[0], item: 'a "b", c' }] }).split('\n')[1].startsWith('"a ""b"", c",')).toBe(true)
   })
 })
 

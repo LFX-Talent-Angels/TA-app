@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import discPlain from '../fixtures/disc-plain.json'
 import map from '../fixtures/map.json'
 import pathfind from '../fixtures/pathfind.json'
+import predecessors from '../fixtures/predecessors.json'
 import roadmap from '../fixtures/roadmap.json'
 import successors from '../fixtures/successors.json'
 import type { ChatResponse } from '@/api/types'
@@ -88,6 +89,29 @@ describe('fromTurn: ids and titles per capability', () => {
     const a = fromTurn(1, successorsResp)
     expect(a?.kind).toBe('successors')
     expect(a?.title).toBe(`What comes next: ${(successors as { x: string }).x}`)
+  })
+
+  it('predecessors: its own tab, titled by the skill name even when it was asked by id', () => {
+    const a = fromTurn(1, resp('predecessors', predecessors as unknown as Record<string, unknown>))
+    expect(a?.kind).toBe('predecessors')
+    expect(a?.title).toBe('What comes before: align software with system architectures')
+    expect(a?.id).toBe(artifactId('predecessors', predecessors.x))
+    expect(a?.output).toBe(predecessors)
+  })
+
+  it('a walk with no resolved start is titled with what was asked', () => {
+    const output = { x: 'blorb', suites: { esco: { status: 'not_found', start: null } } }
+    expect(fromTurn(1, resp('predecessors', output))?.title).toBe('What comes before: blorb')
+  })
+
+  it('re-running a walk with another depth stays on the same tab and takes the new data', async () => {
+    const { artifacts } = await freshArtifacts()
+    const first = artifacts.addFromTurn(1, resp('predecessors', predecessors as unknown as Record<string, unknown>))!
+    artifacts.addFromTurn(2, resp('predecessors', { ...(predecessors as unknown as Record<string, unknown>), depth: 3 }))
+    const snap = artifacts.getSnapshot()
+    expect(snap.open).toHaveLength(1)
+    expect(snap.active?.id).toBe(first.id)
+    expect(snap.active?.output?.depth).toBe(3)
   })
 
   it('roadmap opens a path artifact, in its `roadmap` slot', () => {
