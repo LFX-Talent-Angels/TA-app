@@ -1,3 +1,4 @@
+import { suiteLabel } from './suites'
 /** Readable text for the engine's roadmap reason tags ("esco:knowledge", "esco:reuse:cross-sector"). */
 const REUSE: Record<string, string> = {
   'cross-sector': 'reusable across sectors',
@@ -17,6 +18,10 @@ export function explainReason(tag: string): string {
 }
 
 export const explainReasons = (tags: string[]) => tags.map(explainReason).join('; ')
+
+/** The two words for where an order comes from, used everywhere. */
+export const RULE = 'Talent Angels rule (learn-order-v1)'
+export const statedBy = (suite?: string) => `Stated by ${suite ? suiteLabel(suite) : 'the taxonomy'}`
 
 /** The footnote on anything ordered: whose rule it is, in the app's words. */
 export const orderNote = (policy = 'learn-order-v1') => `Ordered by Talent Angels rule ${policy} over official taxonomy data.`

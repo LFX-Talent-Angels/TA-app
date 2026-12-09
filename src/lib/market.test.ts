@@ -3,7 +3,7 @@ import plain from '../fixtures/disc-plain.json'
 import picked from '../fixtures/disc-picked.json'
 import type { DiscoverResponse } from '@/api/types'
 import { shouldPoll } from './jobs'
-import { buildPicks, parseItems, summaryDelta, unexpectedConnections } from './market'
+import { buildPicks, guessDetail, parseItems, summaryDelta, unexpectedConnections } from './market'
 
 describe('parseItems', () => {
   it('splits lines, trims, drops blanks and repeats', () => {
@@ -53,5 +53,12 @@ describe('unexpectedConnections', () => {
       connectors: [c('a', 'two', 2), c('esco:skill:py', 'Python (language)', 5), c('b', 'sql', 4), c('d', 'three', 3)],
     })
     expect(out.map((x) => x.label)).toEqual(['three', 'two'])
+  })
+})
+
+describe('guessDetail', () => {
+  it('names taxonomies properly and says steps', () => {
+    expect(guessDetail('needs link in bls')).toBe('needs link in BLS')
+    expect(guessDetail('route of 3 edges')).toBe('route of 3 steps')
   })
 })

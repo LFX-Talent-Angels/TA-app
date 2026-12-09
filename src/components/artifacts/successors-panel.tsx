@@ -11,9 +11,9 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { useWorkspace } from '@/components/workspace'
 import { walkLabel, type Artifact } from '@/lib/artifacts'
 import { flowItems, saveFile, toJson, walkCsv, walkMarkdown } from '@/lib/export'
-import { walkFlow } from '@/lib/flow-layout'
+import { statedOnly, walkFlow } from '@/lib/flow-layout'
 import { fromSuccessors } from '@/lib/graph'
-import { orderNote } from '@/lib/reasons'
+import { orderNote, RULE } from '@/lib/reasons'
 import { suitesParam } from '@/lib/scope'
 import { suiteLabel } from '@/lib/suites'
 import { cn } from '@/lib/utils'
@@ -27,6 +27,7 @@ export function SuccessorsPanel({ artifact, direction }: { artifact: Artifact; d
   const res = artifact.output as SuccessorsResponse | null
   const [selected, setSelected] = useState<string | null>(null)
   const [scopeOpen, setScopeOpen] = useState(false)
+  const [withRule, setWithRule] = useState(true)
   const stage = useRef<HTMLDivElement>(null)
   const { requestComposer } = useWorkspace()
   const graph = useMemo(() => (res ? fromSuccessors(res) : { nodes: [], edges: [] }), [res])
@@ -87,18 +88,29 @@ export function SuccessorsPanel({ artifact, direction }: { artifact: Artifact; d
                   <PopoverContent><WalkForm label={before ? 'Re-run what comes before' : 'Re-run what comes next'} depth={res.depth} breadth={res.breadth} onRun={rerun} /></PopoverContent>
                 </Popover>
               </p>
+              <label className="mt-1 flex w-fit items-center gap-1.5 text-[13px] text-muted-foreground">
+                <input type="checkbox" className="size-3.5 accent-foreground" checked={withRule} onChange={(e) => { setWithRule(e.target.checked); setSelected(null) }} /> Show Talent Angels rule
+              </label>
             </header>
-            {drawn.map(([suite, s]) => (
-              <section key={`${suite}|${res.depth}|${res.breadth}`} aria-label={suiteLabel(suite)} className="space-y-2">
-                {drawn.length > 1 && <h3 className="text-[13px] font-semibold">{suiteLabel(suite)}</h3>}
-                <FlowView
-                  {...walkFlow(s.nodes ?? [], s.edges ?? [], before)}
-                  label={`${before ? 'What comes before' : 'What comes next after'} ${skill} in ${suiteLabel(suite)}`}
-                  selectedId={selected}
-                  onSelect={setSelected}
-                />
-              </section>
-            ))}
+            {drawn.map(([suite, s]) => {
+              const walk = withRule ? { nodes: s.nodes ?? [], edges: s.edges ?? [] } : statedOnly(s.nodes ?? [], s.edges ?? [])
+              return (
+                <section key={`${suite}|${res.depth}|${res.breadth}|${withRule}`} aria-label={suiteLabel(suite)} className="space-y-2">
+                  {drawn.length > 1 && <h3 className="text-[13px] font-semibold">{suiteLabel(suite)}</h3>}
+                  {walk.edges.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">{suiteLabel(suite)} states no order here; every link was the {RULE}.</p>
+                  ) : (
+                    <FlowView
+                      {...walkFlow(walk.nodes, walk.edges, before)}
+                      label={`${before ? 'What comes before' : 'What comes next after'} ${skill} in ${suiteLabel(suite)}`}
+                      suite={suite}
+                      selectedId={selected}
+                      onSelect={setSelected}
+                    />
+                  )}
+                </section>
+              )
+            })}
             {drawn.length === 0 && (
               <p className="text-muted-foreground">
                 {ok.length
@@ -112,7 +124,7 @@ export function SuccessorsPanel({ artifact, direction }: { artifact: Artifact; d
               onChangeScope={() => setScopeOpen(true)}
             />
             {graph.edges.length > 0 && <GraphList graph={graph} selectedId={selected} onSelect={setSelected} />}
-            <p className="text-xs text-muted-foreground">{orderNote(res.policy)} Solid links are stated by the taxonomy.</p>
+            <p className="text-xs text-muted-foreground">{orderNote(res.policy)} Solid links are stated by the taxonomy; dashed ones are the {RULE}.</p>
           </div>
         </div>
         {node && (

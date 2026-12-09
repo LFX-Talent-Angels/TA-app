@@ -16,10 +16,20 @@ import type { Artifact } from '@/lib/artifacts'
 import { artifacts } from '@/lib/artifacts'
 import { download, fileName, graphPng, marketCsv, saveFile, toJson } from '@/lib/export'
 import { fromDiscover } from '@/lib/graph'
-import { buildPicks, summaryDelta, unexpectedConnections } from '@/lib/market'
+import { buildPicks, guessDetail, summaryDelta, unexpectedConnections } from '@/lib/market'
 import { statusLabel, suiteLabel } from '@/lib/suites'
 
 type Pick = { item: string; id: string }
+
+/** Scrolls the panel to `el`. `scrollIntoView` would also scroll the whole app frame. */
+function scrollInPanel(el: HTMLElement) {
+  for (let box = el.parentElement; box; box = box.parentElement) {
+    if (/(auto|scroll)/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight) {
+      box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top
+      return
+    }
+  }
+}
 type Params = { depth?: number; breadth?: number; suites?: string[] | null }
 
 function Summary({ d }: { d: DiscoverResponse }) {
@@ -175,7 +185,7 @@ function Assumptions({ d }: { d: DiscoverResponse }) {
       {d.guesses.map((g, i) => (
         <li key={i} className="py-2 text-sm">
           {g.item} {'↔'} {g.related_to} <Badge variant={VERDICT[g.verdict].variant} className="ml-1">{VERDICT[g.verdict].label}</Badge>
-          <span className="block text-xs text-muted-foreground">{g.detail}</span>
+          <span className="block text-xs text-muted-foreground">{guessDetail(g.detail)}</span>
         </li>
       ))}
     </ul>
@@ -280,12 +290,13 @@ export function DiscoverPanel({ artifact }: { artifact: Artifact }) {
   const [chosen, setChosen] = useState<Pick[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const failed = useRef<Parameters<typeof rerun> | null>(null)
   const { requestComposer } = useWorkspace()
   const drawing = useRef<Graph3DHandle>(null)
 
   // "Check our assumptions" opens on that section.
   useEffect(() => {
-    if (toAssumptions) assumptions.current?.scrollIntoView({ block: 'start' })
+    if (toAssumptions && assumptions.current) scrollInPanel(assumptions.current)
   }, [artifact.id, toAssumptions])
 
   if (!run) return <p className="text-sm text-muted-foreground">No data for this tab yet.</p>
@@ -305,6 +316,7 @@ export function DiscoverPanel({ artifact }: { artifact: Artifact }) {
       const next = await api.discover(req)
       artifacts.setDiscoverRun(artifact.id, { output: next as unknown as Record<string, unknown>, picks, before: d.summary as unknown as Record<string, unknown> })
     } catch (e) {
+      failed.current = [picks, walk]
       setError(e instanceof Error ? e.message : 'Could not re-run the list.')
     } finally {
       setBusy(false)
@@ -341,7 +353,12 @@ export function DiscoverPanel({ artifact }: { artifact: Artifact }) {
               {delta.length ? `Since the last run: ${delta.map((x) => `${x.label} ${x.before} → ${x.after}`).join(', ')}.` : 'Since the last run the totals did not change.'}
             </p>
           )}
-          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          {error && (
+            <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive">
+              <span>{error}</span>
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => failed.current && void rerun(...failed.current)}>Retry</Button>
+            </div>
+          )}
           {busy && <p role="status" className="text-sm text-muted-foreground">Running again{'\u2026'}</p>}
           <Summary d={d} />
           {d.input_notes.length > 0 && <p className="text-xs text-muted-foreground">{d.input_notes.join('; ')}</p>}

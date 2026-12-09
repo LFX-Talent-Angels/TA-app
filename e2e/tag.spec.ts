@@ -202,4 +202,6 @@ test('the sample card attaches a list with assumptions, ready to check', async (
   await expect(chip(page)).toContainText('list · 12 items · with your assumptions')
   await chip(page).getByRole('button', { name: 'Check our assumptions' }).click()
   await expect(canvas(page).getByRole('heading', { name: 'Your assumptions checked' })).toBeVisible()
+  // Jumping to the section moves the panel, never the app around it.
+  await expect(page.getByText('Talent Angels', { exact: true })).toBeInViewport()
 })

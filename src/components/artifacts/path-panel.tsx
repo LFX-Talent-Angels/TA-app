@@ -12,7 +12,7 @@ import { useWorkspace } from '@/components/workspace'
 import { artifacts, domKey, type Artifact } from '@/lib/artifacts'
 import { flowItems, pathCsv, pathMarkdown, pathSteps, saveFile, stepTitle, toJson } from '@/lib/export'
 import { routesFlow, stepsFlow, type StepInput } from '@/lib/flow-layout'
-import { explainReasons, orderNote } from '@/lib/reasons'
+import { explainReasons, orderNote, RULE, statedBy } from '@/lib/reasons'
 import { statusLabel, suiteLabel } from '@/lib/suites'
 
 function Skills({ title, items }: { title: string; items: { id: string; label: string }[] }) {
@@ -52,7 +52,7 @@ function Routes({ p, suite, onShowOnMap }: { p: PathfindSuite; suite: string; on
   return (
     <div className="space-y-4">
       <p className="text-[13px] text-muted-foreground">Each link is in {suiteLabel(suite)}. Which routes are listed, and their order, is a Talent Angels rule (route-rank-v1).</p>
-      <FlowView {...routesFlow(shown)} label={`Routes in ${suiteLabel(suite)}`} note="Which routes are listed, and their order, is a Talent Angels rule (route-rank-v1)." onSelect={open} />
+      <FlowView {...routesFlow(shown)} label={`Routes in ${suiteLabel(suite)}`} note="Which routes are listed, and their order, is a Talent Angels rule (route-rank-v1)." suite={suite} onSelect={open} />
       <ol aria-label="Routes as a list" className="space-y-1.5">
         {shown.map((r, i) => (
           <li key={i} className="text-sm">
@@ -86,7 +86,7 @@ function OrderFlow({ rm, p, suite }: { rm: RoadmapResponse | undefined; p: Pathf
   const from = p.start ?? rm?.suites[suite]?.start
   const to = p.target ?? rm?.suites[suite]?.target
   if (!steps.length || !from || !to) return null
-  return <FlowView {...stepsFlow(from, to, steps)} label={`Learning order from ${from.label} to ${to.label}`} onSelect={open} />
+  return <FlowView {...stepsFlow(from, to, steps)} label={`Learning order from ${from.label} to ${to.label}`} suite={suite} onSelect={open} />
 }
 
 /** The steps as text: reasons and levels, and something to copy. */
@@ -116,7 +116,7 @@ function Order({ rm, p, suite }: { rm: RoadmapResponse | undefined; p: PathfindS
           {lo.map((s) => (
             <li key={s.step} className="border-t pt-2">
               <h4 className="text-sm font-semibold">Step {s.step}</h4>
-              <ul className="mt-1 list-disc pl-5 text-sm">{s.items.map((i) => <li key={i.label}>{i.label}{i.stated && <Badge variant="secondary" className="ml-2">stated prerequisite</Badge>}</li>)}</ul>
+              <ul className="mt-1 list-disc pl-5 text-sm">{s.items.map((i) => <li key={i.label}>{i.label}{i.stated && <Badge variant="secondary" className="ml-2">{statedBy(suite)}</Badge>}</li>)}</ul>
               {s.more > 0 && <p className="mt-1 text-xs text-muted-foreground">+{s.more} more not shown</p>}
             </li>
           ))}
@@ -139,7 +139,7 @@ function Order({ rm, p, suite }: { rm: RoadmapResponse | undefined; p: PathfindS
               {s.items.map((i) => (
                 <li key={i.id} className="text-sm">
                   <NodeLink id={i.id} label={i.label} className="font-medium underline-offset-2 hover:underline">{i.label}</NodeLink>
-                  {i.stated_prerequisite && <Badge variant="secondary" className="ml-2">Stated prerequisite</Badge>}
+                  {i.stated_prerequisite && <Badge variant="secondary" className="ml-2">{statedBy(suite)}</Badge>}
                   {i.levels && <span className="ml-2 text-xs text-muted-foreground">level {i.levels.from ?? 'none'} {'→'} {i.levels.to}</span>}
                   {i.reasons.length > 0 && <span className="block text-xs text-muted-foreground">{explainReasons(i.reasons)}</span>}
                 </li>
@@ -159,7 +159,7 @@ function Order({ rm, p, suite }: { rm: RoadmapResponse | undefined; p: PathfindS
         </section>
       )}
       {zone && (zone.from || zone.to) && <p className="text-sm">Job zone: {zone.from ? `${zone.from.label} (zone ${zone.from.zone ?? '?'})` : 'unknown'} {'→'} {zone.to ? `${zone.to.label} (zone ${zone.to.zone ?? '?'})` : 'unknown'}</p>}
-      {rm && <p className="text-xs text-muted-foreground">{orderNote(rm.policy)} Solid links are stated by the taxonomy.</p>}
+      {rm && <p className="text-xs text-muted-foreground">{orderNote(rm.policy)} Solid links: {statedBy(suite)}. Dashed: {RULE}.</p>}
     </div>
   )
 }

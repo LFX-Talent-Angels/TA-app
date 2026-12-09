@@ -173,6 +173,14 @@ test('What comes next is a flow: key, +N more, details by keyboard, Scope re-run
   await expect(canvas(page).getByRole('region', { name: 'Key' })).toContainText('Talent Angels rule')
   await expect(canvas(page).locator('[data-wire="stated"]').first()).toBeVisible()
 
+  // Hiding our rule leaves only what the taxonomy states; showing it again brings the rest back.
+  await expect(canvas(page).getByRole('region', { name: 'Key' })).toContainText('Stated by ESCO')
+  const rule = canvas(page).getByRole('checkbox', { name: 'Show Talent Angels rule' })
+  await rule.uncheck()
+  await expect(canvas(page).locator('[data-wire="policy"]')).toHaveCount(0)
+  await rule.check()
+  await expect(canvas(page).locator('[data-wire="policy"]').first()).toBeAttached()
+
   // Six skills two steps out: four rows and "+2 more", which opens in place.
   const far = canvas(page).getByRole('group', { name: '2 steps after' })
   await expect(far.locator('[data-node]')).toHaveCount(4)

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import predecessors from '../fixtures/predecessors.json'
 import type { PathfindRoute, SuccessorsResponse } from '@/api/types'
-import { fitColumns, layoutFlow, LIMIT, routesFlow, stepsFlow, walkFlow, wrap, type FlowColumn } from './flow-layout'
+import { fitColumns, layoutFlow, LIMIT, routesFlow, stepsFlow, walkFlow, wrap, type FlowColumn, statedOnly } from './flow-layout'
 
 const column = (title: string, ...labels: string[]): FlowColumn => ({ title, nodes: labels.map((l) => ({ id: l, label: l })) })
 const size = { width: 160, gap: 32 }
@@ -99,4 +99,17 @@ describe('stepsFlow and routesFlow', () => {
 it('wrap breaks between words and cuts a word that cannot fit', () => {
   expect(wrap('use object-oriented programming', 12)).toEqual(['use', 'object-orien', 'ted', 'programming'])
   expect(wrap('plan digital marketing', 14)).toEqual(['plan digital', 'marketing'])
+})
+
+describe('statedOnly', () => {
+  it('keeps what is still reachable through stated links', () => {
+    const n = (id: string, depth: number) => ({ id, label: id, kind: 'Skill', cite: '', depth, reuse_level: null })
+    const out = statedOnly([n('s', 0), n('a', 1), n('b', 1), n('c', 2)], [
+      { from_id: 's', to_id: 'a', kind: 'stated', reason: '' },
+      { from_id: 's', to_id: 'b', kind: 'policy', reason: '' },
+      { from_id: 'b', to_id: 'c', kind: 'stated', reason: '' },
+    ])
+    expect(out.nodes.map((x) => x.id)).toEqual(['s', 'a'])
+    expect(out.edges).toHaveLength(1)
+  })
 })

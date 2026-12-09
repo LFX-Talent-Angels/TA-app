@@ -64,7 +64,7 @@ describe('connections and labels', () => {
   })
   it('names a policy link as our rule', () => {
     const g = { nodes: [sim('a'), sim('b')], edges: [{ id: '1', source: 'a', target: 'b', label: 'policy' }] }
-    expect(connections(g, 'b')[0].heading).toBe('Comes from, Talent Angels rule')
+    expect(connections(g, 'b')[0].heading).toBe('Comes from, Talent Angels rule (learn-order-v1)')
   })
   it('writes kinds as words', () => {
     expect(['Skill', 'SkillGroup', 'ISCOGroup'].map(kindName)).toEqual(['Skill', 'Skill group', 'ISCO group'])

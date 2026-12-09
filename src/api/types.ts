@@ -140,6 +140,8 @@ export interface ChatResponse {
   usage: UsageInfo | null
   /** "login": open the key dialog. "model_pick": open the model dialog. */
   request: 'login' | 'model_pick' | null
+  /** Quick replies to a clarifying question (up to 4 are shown). */
+  clarify_options?: string[]
 }
 export interface CommandInfo {
   name: string

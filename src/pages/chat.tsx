@@ -41,13 +41,11 @@ interface Turn {
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.')
 
+/** With the sample list above them, the four ways in: a question, a map, a path and a list. */
 const EXAMPLES = [
-  { title: 'chef', text: 'chef', blurb: 'One name, all five taxonomies, and a card with the published facts.' },
-  { title: 'Compare two roles', text: 'compare web developer and software developer in ESCO', blurb: 'See how two occupations differ in one taxonomy.' },
-  { title: 'Pay and outlook', text: 'what is the pay and outlook for software developers in BLS?', blurb: 'Median wage, projected growth and openings, with the source.' },
-  { title: 'From one job to another', text: 'path from nurse to midwife in ESCO', blurb: 'The skill gap, the routes between them and a learning order.' },
+  { title: 'Ask a question', text: 'what is the pay and outlook for software developers in BLS?', blurb: 'Median wage, projected growth and openings, with the source.' },
   { title: 'Map a skill', text: '/map object-oriented programming', blurb: 'What surrounds it in the graph, node by node.' },
-  { title: 'What comes next', text: '/successors marketing principles', blurb: 'What a skill leads to, with the taxonomy’s word kept apart from ours.' },
+  { title: 'From one job to another', text: 'path from nurse to midwife in ESCO', blurb: 'The skill gap, the routes between them and a learning order.' },
 ]
 
 /** `text: null` leaves the composer alone: the chip only explains what is not here yet. */
@@ -110,12 +108,12 @@ function Usage({ r }: { r: ChatResponse }) {
   )
 }
 
-/** The taxonomies a reply read from: the ones that returned nodes, or that the capability searched. */
-function sourceText(r: ChatResponse): string {
+/** The taxonomies a reply read from (nodes returned, or searched by the capability), or none. */
+function sourceText(r: ChatResponse): string | null {
   const out = (r.output ?? {}) as { suites?: Record<string, { status?: string }> }
   const searched = Object.entries(out.suites ?? {}).filter(([, s]) => !/^(not_searched|not_found|no_order_data|error)/.test(s.status ?? '')).map(([name]) => name)
   const ids = [...new Set([...r.results.filter((x) => x.nodes.length > 0).map((x) => x.suite), ...searched])]
-  return ids.length ? `From ${ids.map(suiteLabel).join(', ')}` : 'From the graph'
+  return ids.length ? `From ${ids.map(suiteLabel).join(', ')}` : null
 }
 
 /** The mark in the left margin: where the text beside it came from. */
@@ -143,7 +141,9 @@ function Answer({ turn, onPick, onSend, busy, last, artifactId }: { turn: Turn; 
   if (!r) return null
   // The model only wrote this text if one is configured and this turn actually called it.
   const modelWritten = r.kind === 'chat' && (health?.llm_provider ?? 'none') !== 'none' && Number((r.usage?.gen_ai as { calls?: number } | undefined)?.calls ?? 0) > 0
-  const label = r.kind === 'command' ? null : modelWritten ? 'Written by the model' : sourceText(r)
+  // Fixed text about Talent Angels itself is labelled as such, never as graph data.
+  const own = r.source_note === 'From Talent Angels'
+  const label = own ? r.source_note : r.kind === 'command' ? null : modelWritten ? 'Written by the model' : sourceText(r)
 
   return (
     <div className="relative space-y-2.5 pl-6.5">
@@ -164,6 +164,13 @@ function Answer({ turn, onPick, onSend, busy, last, artifactId }: { turn: Turn; 
       {artifactId && <SummaryCard id={artifactId} />}
       {r.results.length > 0 && <SuiteResults results={r.results} onPick={onPick} disabled={busy} />}
       {r.pending === 'choice' && <p className="text-xs text-muted-foreground">Choose one above, or type its number.</p>}
+      {last && !!r.clarify_options?.length && (
+        <div role="group" aria-label="Quick replies" className="flex flex-wrap gap-2">
+          {r.clarify_options.slice(0, 4).map((o) => (
+            <Button key={o} size="sm" variant="outline" onClick={() => onSend(o)} disabled={busy}>{o}</Button>
+          ))}
+        </div>
+      )}
       {last && r.pending === 'confirm' && (
         <div className="flex gap-2">
           <Button size="sm" variant="outline" onClick={() => onSend('yes')} disabled={busy}>Yes, start</Button>

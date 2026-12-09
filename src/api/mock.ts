@@ -84,8 +84,9 @@ async function chatReply(text: string): Promise<ChatResponse> {
     if (name === 'discover' || name === 'tag') return { ...base, kind: 'command', text: 'That reads a file on the server, so it is off in sample data.' }
     return { ...base, kind: 'command', text: `${t.split(' ')[0]} isn't a command. /help lists the ones I know.` }
   }
+  if (/^(skills?|jobs?)[?.!]*$/i.test(t)) return { ...base, usage: null, source_note: 'From Talent Angels', text: 'Which specific job title or skill would you like to look up?', clarify_options: ['software developer', 'data analyst', 'Python', 'how can you help?'] }
   // A greeting must not come back as a list of jobs.
-  if (/^(hi|hello|hey)\b[\s!.]*$/i.test(t)) return { ...base, usage: null, text: 'Hello. This is sample data: only a few recorded examples work, such as “chef” or /map use object-oriented programming. For real answers, start the engine and turn sample data off.' }
+  if (/^(hi|hello|hey)\b[\s!.]*$/i.test(t)) return { ...base, usage: null, source_note: 'From Talent Angels', text: 'Hello. This is sample data: only a few recorded examples work, such as “chef” or /map use object-oriented programming. For real answers, start the engine and turn sample data off.' }
   // The plain-language phrases the kernel routes to a capability without a slash command.
   const path = /^(?:path|roadmap) from (.+?) to (.+)$/i.exec(t)
   if (path && !/chef/i.test(t)) {
@@ -309,8 +310,20 @@ function profileRoutes(method: string, path: string, body: unknown): unknown {
   throw new ApiError(404, 'no sample route')
 }
 
+/** Sample data can be told to fail a path, to see each screen's error state. */
+function failOnRequest(path: string) {
+  let fail: string | null = null
+  try {
+    fail = localStorage.getItem('ta.mockFail')
+  } catch {
+    /* no storage: nothing to fail */
+  }
+  if (fail && path.startsWith(fail)) throw new ApiError(500, 'The server failed (sample).')
+}
+
 export async function mockResponse(method: string, path: string, body?: unknown): Promise<unknown> {
   const key = `${method} ${path}`
+  failOnRequest(path)
   if (key === 'POST /v1/capabilities/discover/export') return new Blob(['sample workbook'])
   if (method === 'POST' && path.startsWith('/v1/capabilities/discover/parse')) return parseAttachment(path, body as Blob)
   if (path.startsWith('/v1/tag/projects')) return tagRoutes(method, path, body)

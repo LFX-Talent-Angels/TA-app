@@ -4,11 +4,8 @@ const shots = process.env.SHOTS_DIR
 
 test('chat answers, shows node chips, and resolves an ambiguous match with the picker', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: /One name, all five taxonomies/ }).click()
-
-  // The card only prefills; it does not send.
   const ask = page.getByRole('combobox', { name: /Ask a question/ })
-  await expect(ask).toHaveValue('chef')
+  await ask.fill('chef')
   await ask.press('Enter')
 
   const log = page.getByRole('log', { name: 'Conversation' })

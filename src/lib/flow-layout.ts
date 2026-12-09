@@ -151,6 +151,24 @@ export function walkFlow(nodes: readonly SuccessorNode[], edges: readonly Succes
   }
 }
 
+/** The walk with only the links the taxonomy states: what is still reachable from the skill. */
+export function statedOnly(nodes: readonly SuccessorNode[], edges: readonly SuccessorEdge[]): { nodes: SuccessorNode[]; edges: SuccessorEdge[] } {
+  const stated = edges.filter((e) => e.kind === 'stated')
+  const reached = new Set(nodes.filter((n) => n.depth === 0).map((n) => n.id))
+  for (let grew = true; grew; ) {
+    grew = false
+    for (const e of stated) {
+      for (const [a, b] of [[e.from_id, e.to_id], [e.to_id, e.from_id]]) {
+        if (reached.has(a) && !reached.has(b)) {
+          reached.add(b)
+          grew = true
+        }
+      }
+    }
+  }
+  return { nodes: nodes.filter((n) => reached.has(n.id)), edges: stated.filter((e) => reached.has(e.from_id) && reached.has(e.to_id)) }
+}
+
 export interface StepInput {
   title: string
   items: (FlowNode & { needs?: string[] })[]
