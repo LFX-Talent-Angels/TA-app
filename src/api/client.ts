@@ -1,0 +1,74 @@
+import { mockResponse } from './mock'
+import { API_URL, getSettings, updateSettings } from './settings'
+import type {
+  DiscoverRequest, DiscoverResponse, HealthResponse, JobState, Manifest, MapRequest, MapResponse,
+  PathfindRequest, PathfindResponse, QueryRequest, QueryResponse, RoadmapRequest, RoadmapResponse, RunRequest,
+  SessionCreated, SessionErased, SessionHistory, SuccessorsRequest, SuccessorsResponse, TagRequest,
+} from './types'
+
+export class ApiError extends Error {
+  readonly status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
+async function call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const { mock, fallback } = getSettings()
+  if (mock) return (await mockResponse(method, path, body)) as T
+  let res: Response
+  try {
+    res = await fetch(API_URL + path, {
+      method,
+      signal,
+      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  } catch (err) {
+    if (signal?.aborted) throw err
+    if (fallback) {
+      updateSettings({ usingFallback: true, mock: false })
+      return (await mockResponse(method, path, body)) as T
+    }
+    throw new ApiError(0, `Cannot reach the API at ${API_URL}. Start it, or turn on sample data in Settings.`)
+  }
+  const text = await res.text()
+  const data: unknown = text ? JSON.parse(text) : null
+  if (!res.ok) {
+    const detail = (data as { detail?: unknown } | null)?.detail
+    throw new ApiError(res.status, typeof detail === 'string' ? detail : `HTTP ${res.status}`)
+  }
+  return data as T
+}
+
+const post = <T>(path: string, body: unknown, signal?: AbortSignal) => call<T>('POST', path, body, signal)
+const enc = encodeURIComponent
+
+export const api = {
+  health: (signal?: AbortSignal) => call<HealthResponse>('GET', '/v1/health', undefined, signal),
+  capabilities: () => call<Manifest>('GET', '/v1/capabilities'),
+
+  // chat turns (may call the model to phrase the answer)
+  query: (b: QueryRequest, signal?: AbortSignal) => post<QueryResponse>('/v1/query', b, signal),
+  locate: (b: QueryRequest, signal?: AbortSignal) => post<QueryResponse>('/v1/capabilities/locate', b, signal),
+  connect: (b: QueryRequest, signal?: AbortSignal) => post<QueryResponse>('/v1/capabilities/connect', b, signal),
+
+  // deterministic capabilities (no model)
+  map: (b: MapRequest, signal?: AbortSignal) => post<MapResponse>('/v1/capabilities/map', b, signal),
+  pathfind: (b: PathfindRequest, signal?: AbortSignal) => post<PathfindResponse>('/v1/capabilities/pathfind', b, signal),
+  roadmap: (b: RoadmapRequest, signal?: AbortSignal) => post<RoadmapResponse>('/v1/capabilities/roadmap', b, signal),
+  successors: (b: SuccessorsRequest, signal?: AbortSignal) => post<SuccessorsResponse>('/v1/capabilities/successors', b, signal),
+  discover: (b: DiscoverRequest, signal?: AbortSignal) => post<DiscoverResponse>('/v1/capabilities/discover', b, signal),
+
+  // jobs (starting needs TA_JOBS_ENABLED=1 on the server)
+  startJob: (b: RunRequest<TagRequest> | RunRequest) => post<JobState>('/v1/jobs', b),
+  jobStatus: (id: string, signal?: AbortSignal) => call<JobState>('GET', `/v1/jobs/${enc(id)}`, undefined, signal),
+  cancelJob: (id: string) => post<JobState>(`/v1/jobs/${enc(id)}/cancel`, undefined),
+
+  // sessions
+  createSession: () => post<SessionCreated>('/v1/sessions', undefined),
+  sessionHistory: (id: string) => call<SessionHistory>('GET', `/v1/sessions/${enc(id)}/history`),
+  eraseSession: (id: string) => call<SessionErased>('DELETE', `/v1/sessions/${enc(id)}`),
+}

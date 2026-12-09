@@ -1,0 +1,14 @@
+{
+  "status": "ok",
+  "neo4j_reachable": true,
+  "suites": [
+    { "name": "esco", "reachable": true },
+    { "name": "onet", "reachable": true },
+    { "name": "sfia", "reachable": true },
+    { "name": "bls", "reachable": true },
+    { "name": "jobtech", "reachable": true }
+  ],
+  "llm_provider": "mock",
+  "llm_model": "recorded-fixtures",
+  "llm_error": null
+}
